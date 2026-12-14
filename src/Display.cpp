@@ -818,29 +818,20 @@ void Display::showWeightWithFlowAndTimer(float weight) {
         decimalPart = 0;
     }
     
-    // Draw weight with custom decimal point - positioned at left middle
-    display->setTextSize(3);
-    int weightY = 5; // Middle of 32-pixel screen (size 3 text is ~21px tall, so (32-21)/2 ≈ 5)
-    display->setCursor(0, weightY);
-    
-    // Draw negative sign if needed
-    int currentX = 0;
+    // Reserve the same five pixels for the sign on both sides of zero.
+    const int weightY = 5;
+    const int signWidth = 5;
     if (isNegative) {
-        display->print("-");
-        // Calculate width of "-" in size 3
-        display->getTextBounds("-", 0, 0, &x1, &y1, &w, &h);
-        currentX += w;
+        display->drawFastHLine(0, weightY + 9, 4, SSD1306_WHITE);
+        display->drawFastHLine(0, weightY + 10, 4, SSD1306_WHITE);
     }
-    
-    // Draw integer part in size 3
-    String intStr = String(integerPart);
-    display->setCursor(currentX, weightY);
-    display->print(intStr);
-    
-    // Calculate position after integer part
-    display->getTextBounds(intStr, 0, 0, &x1, &y1, &w, &h);
-    currentX += w;
-    
+
+    // Keep four-digit gram readings tall but leave space for the timer and flow.
+    display->setTextSize(integerPart >= 1000 ? 2 : 3, 3);
+    display->setCursor(signWidth, weightY);
+    display->print(integerPart);
+    int currentX = display->getCursorX();
+
     // Draw smaller decimal point (size 1) positioned to align with baseline
     display->setTextSize(1);
     display->setCursor(currentX, weightY + 11); // Offset from weight baseline for alignment
@@ -853,12 +844,34 @@ void Display::showWeightWithFlowAndTimer(float weight) {
     display->setCursor(currentX, weightY + 3); // Positioned relative to weight baseline
     display->print(String(decimalPart));
     
-    // Right side: Timer and flow rate stacked (size 2)
-    display->setTextSize(2);
-    
-    // Get timer value and format without "s"
-    float currentTime = getTimerSeconds();
-    
+    // The classic GFX font advances six pixels per character at size 1.
+    const int charWidth = 6;
+    const int rightWidth = SCREEN_WIDTH - display->getCursorX();
+
+    // Show elapsed tenths until the full first minute, then whole m:ss.
+    const uint32_t elapsedMs = getElapsedTime();
+    const unsigned long seconds = elapsedMs / 1000;
+    if (seconds < 60) {
+        const int decimalX = SCREEN_WIDTH - 3 * charWidth; // ".0T"
+        const int secondsWidth = (seconds < 10 ? 1 : 2) * 2 * charWidth;
+        display->setTextSize(2);
+        display->setCursor(decimalX - secondsWidth, 0);
+        display->print(seconds);
+        display->setTextSize(1);
+        display->setCursor(decimalX, 7);
+        display->print('.');
+        display->print((elapsedMs / 100) % 10);
+        display->setCursor(SCREEN_WIDTH - charWidth, 0);
+        display->print('T');
+    } else {
+        char timer[9]; // Up to 71582:47 for a 32-bit millisecond counter.
+        const int length = snprintf(timer, sizeof(timer), "%lu:%02lu", seconds / 60, seconds % 60);
+        const int scaleX = length * 2 * charWidth <= rightWidth ? 2 : 1;
+        display->setTextSize(scaleX, 2);
+        display->setCursor(SCREEN_WIDTH - length * scaleX * charWidth, 0);
+        display->print(timer);
+    }
+
     // Get flow rate and format without "g/s"
     float currentFlowRate = 0.0;
     if (flowRatePtr != nullptr) {
@@ -870,54 +883,6 @@ void Display::showWeightWithFlowAndTimer(float weight) {
     if (currentFlowRate >= -0.1 && currentFlowRate <= 0.1) {
         displayFlowRate = 0.0;
     }
-    
-    // === CUSTOM TIMER RENDERING (like weight) ===
-    bool timerNegative = currentTime < 0;
-    float absTimer = abs(currentTime);
-    int timerInteger = (int)absTimer;
-    int timerDecimal = (int)((absTimer - timerInteger) * 10 + 0.5);
-    
-    // Handle timer carry-over
-    if (timerDecimal >= 10) {
-        timerInteger += 1;
-        timerDecimal = 0;
-    }
-    
-    // Calculate timer position with "T" label at far right
-    display->setTextSize(2);
-    String timerIntStr = String(timerInteger);
-    if (timerNegative) timerIntStr = "-" + timerIntStr;
-    
-    uint16_t timerIntWidth, timerDecWidth, timerH, timerLabelWidth;
-    display->getTextBounds(timerIntStr, 0, 0, &x1, &y1, &timerIntWidth, &timerH);
-    display->setTextSize(1);
-    display->getTextBounds("T", 0, 0, &x1, &y1, &timerLabelWidth, &timerH);
-    display->getTextBounds(".", 0, 0, &x1, &y1, &w, &timerH);
-    uint16_t timerDotWidth = w;
-    display->getTextBounds(String(timerDecimal), 0, 0, &x1, &y1, &timerDecWidth, &timerH);
-    
-    // Position "T" at far right, numbers to the left
-    int timerLabelX = SCREEN_WIDTH - timerLabelWidth;
-    int timerStartX = timerLabelX - timerIntWidth - timerDotWidth - timerDecWidth;
-    
-    // Draw timer integer part (size 2)
-    display->setTextSize(2);
-    display->setCursor(timerStartX, 0);
-    display->print(timerIntStr);
-    
-    // Draw timer decimal point (size 1)
-    display->setTextSize(1);
-    display->setCursor(timerStartX + timerIntWidth, 7); // Aligned with size 2 baseline
-    display->print(".");
-    
-    // Draw timer decimal digit (size 1)
-    display->setCursor(timerStartX + timerIntWidth + timerDotWidth, 7);
-    display->print(String(timerDecimal));
-    
-    // Draw "T" label at far right (size 1)
-    display->setTextSize(1);
-    display->setCursor(timerLabelX, 0); // Far right position
-    display->print("T");
     
     // === CUSTOM FLOW RATE RENDERING (like weight) ===
     bool flowNegative = displayFlowRate < 0;
@@ -931,25 +896,17 @@ void Display::showWeightWithFlowAndTimer(float weight) {
         flowDecimal = 0;
     }
     
-    // Calculate flow rate position with "F" label at far right
-    display->setTextSize(2);
+    // Only narrow the flow digits when a wide or negative reading would
+    // touch the weight. The decimal point, tenth and F each use one cell.
     String flowIntStr = String(flowInteger);
     if (flowNegative) flowIntStr = "-" + flowIntStr;
-    
-    uint16_t flowIntWidth, flowDecWidth, flowH, flowLabelWidth;
-    display->getTextBounds(flowIntStr, 0, 0, &x1, &y1, &flowIntWidth, &flowH);
-    display->setTextSize(1);
-    display->getTextBounds("F", 0, 0, &x1, &y1, &flowLabelWidth, &flowH);
-    display->getTextBounds(".", 0, 0, &x1, &y1, &w, &flowH);
-    uint16_t flowDotWidth = w;
-    display->getTextBounds(String(flowDecimal), 0, 0, &x1, &y1, &flowDecWidth, &flowH);
-    
-    // Position "F" at far right, numbers to the left
-    int flowLabelX = SCREEN_WIDTH - flowLabelWidth;
-    int flowStartX = flowLabelX - flowIntWidth - flowDotWidth - flowDecWidth;
-    
-    // Draw flow rate integer part (size 2)
-    display->setTextSize(2);
+    const int flowDigits = flowIntStr.length();
+    const int flowScaleX = (2 * flowDigits + 3) * charWidth <= rightWidth ? 2 : 1;
+    const int flowIntWidth = flowDigits * flowScaleX * charWidth;
+    const int flowLabelX = SCREEN_WIDTH - charWidth;
+    const int flowStartX = flowLabelX - flowIntWidth - 2 * charWidth;
+
+    display->setTextSize(flowScaleX, 2);
     display->setCursor(flowStartX, 16); // Below timer
     display->print(flowIntStr);
     
@@ -959,7 +916,7 @@ void Display::showWeightWithFlowAndTimer(float weight) {
     display->print(".");
     
     // Draw flow rate decimal digit (size 1)
-    display->setCursor(flowStartX + flowIntWidth + flowDotWidth, 23);
+    display->setCursor(flowStartX + flowIntWidth + charWidth, 23);
     display->print(String(flowDecimal));
     
     // Draw "F" label at far right (size 1)
@@ -1034,8 +991,8 @@ float Display::getTimerSeconds() const {
 }
 
 void Display::showStatusPage() {
-    // Return early if display is not connected
-    if (!displayConnected) {
+    // Resume the status page after the active message expires in update().
+    if (!displayConnected || showingMessage) {
         return;
     }
 
@@ -1098,7 +1055,6 @@ void Display::toggleStatusPage() {
     showingStatusPage = !showingStatusPage;
     if (showingStatusPage) {
         statusPageStartTime = millis();
-        showingMessage = false; // Clear any active message
         Serial.println("Showing status page");
     } else {
         Serial.println("Returning to main display");
