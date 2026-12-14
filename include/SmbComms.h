@@ -30,8 +30,9 @@ class SmbComms {
 public:
     SmbComms();
 
-    // Call once in setup(), after WiFi is initialised
+    // Start and stop with WiFi. Pairing persists in NVS.
     void begin();
+    void end();
 
     // Drive state machine — call from every loop() iteration
     void update();

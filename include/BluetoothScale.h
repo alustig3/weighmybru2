@@ -27,6 +27,7 @@ public:
     void begin(Scale* scale);
     void begin();  // Initialize without scale reference
     void setScale(Scale* scale);  // Set scale reference later
+    void setActivityCallback(void (*cb)()) { onActivity = cb; }
     void setDisplay(Display* display); // Set display reference for timer control
     void end();
     void update();
@@ -45,6 +46,7 @@ public:
     void onWrite(NimBLECharacteristic* pCharacteristic) override;
 
 private:
+    void (*onActivity)() = nullptr;
     Scale* scale;
     Display* display; // Reference to display for timer control
     NimBLEServer* server;

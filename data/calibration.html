@@ -170,6 +170,13 @@
         const response = await fetch('/api/battery');
         const data = await response.json();
         
+        const available = data.available !== false;
+        batteryCalibrationForm.hidden = !available;
+        document.getElementById('currentBattery').hidden = !available;
+        if (!available) {
+          batteryStatus.textContent = 'No battery divider detected. Connect it to GPIO7 and restart the scale.';
+          return;
+        }
         document.getElementById('currentVoltage').textContent = `${data.voltage}V`;
         document.getElementById('currentPercentage').textContent = `${data.percentage}%`;
         document.getElementById('batteryState').textContent = data.status;

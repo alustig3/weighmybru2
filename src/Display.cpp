@@ -24,7 +24,7 @@ bool Display::begin() {
     // Test I2C connection first with timeout
     Serial.println("Testing I2C connection to display...");
     unsigned long startTime = millis();
-    const unsigned long I2C_TIMEOUT = 3000; // 3 second timeout
+    const unsigned long I2C_TIMEOUT = 300; // Retry briefly on a headless board
     
     bool i2cResponding = false;
     Wire.beginTransmission(SCREEN_ADDRESS);
@@ -63,6 +63,7 @@ bool Display::begin() {
     Serial.println("Display connected and initialized successfully");
     displayConnected = true;
     setupDisplay();
+    setBrightness(128);
     
     // Show startup message in same format as welcome message
     display->clearDisplay();
@@ -95,7 +96,7 @@ bool Display::begin() {
     display->setCursor(centerX2, line2Y);
     display->print(line2);
     
-    display->display();
+    present();
     
     Serial.println("SSD1306 display initialized on SDA:" + String(sdaPin) + " SCL:" + String(sclPin));
     
@@ -189,7 +190,7 @@ void Display::showMessage(const String& message, int duration) {
         currentLine++;
     }
     
-    display->display();
+    present();
     
     // Update duration for this message
     if (duration > 0) {
@@ -234,7 +235,7 @@ void Display::showBatteryLowMessage(float voltage, int duration) {
     display->setCursor(centerX2, line2Y);
     display->print(line2);
     
-    display->display();
+    present();
     
     // Set message state for auto-clearing
     currentMessage = line1 + " " + line2;
@@ -285,7 +286,7 @@ void Display::showSleepCountdown(int seconds) {
     display->setCursor(centerX2, line2Y);
     display->print(line2);
     
-    display->display();
+    present();
 }
 
 void Display::showSleepMessage() {
@@ -327,7 +328,7 @@ void Display::showSleepMessage() {
     display->setCursor(centerX2, 24);
     display->print(line2);
     
-    display->display();
+    present();
 }
 
 void Display::showGoingToSleepMessage() {
@@ -373,7 +374,7 @@ void Display::showGoingToSleepMessage() {
     display->setCursor(centerX2, line2Y);
     display->print(line2);
     
-    display->display();
+    present();
 }
 
 void Display::showSleepCancelledMessage() {
@@ -419,7 +420,7 @@ void Display::showSleepCancelledMessage() {
     display->setCursor(centerX2, line2Y);
     display->print(line2);
     
-    display->display();
+    present();
 }
 
 void Display::showTaringMessage() {
@@ -466,7 +467,7 @@ void Display::showTaringMessage() {
     display->setCursor(centerX2, line2Y);
     display->print(line2);
     
-    display->display();
+    present();
 }
 
 void Display::showTaredMessage() {
@@ -512,7 +513,7 @@ void Display::showTaredMessage() {
     display->setCursor(centerX2, line2Y);
     display->print(line2);
     
-    display->display();
+    present();
 }
 
 void Display::showWiFiStatusMessage(bool isEnabled) {
@@ -563,7 +564,7 @@ void Display::showWiFiStatusMessage(bool isEnabled) {
     display->setCursor(centerX2, line2Y);
     display->print(line2);
     
-    display->display();
+    present();
 }
 
 void Display::clearMessageState() {
@@ -578,7 +579,7 @@ void Display::showIPAddresses() {
         return;
     }
     
-    // Show the WeighMyBru Ready message for 3 seconds
+    // Leave the ready message visible without blocking input or sampling.
     display->clearDisplay();
     display->setTextSize(2);
     display->setTextColor(SSD1306_WHITE);
@@ -610,8 +611,11 @@ void Display::showIPAddresses() {
     display->setCursor(centerX2, line2Y);
     display->print(line2);
     
-    display->display();
-    delay(1000); // Show ready message for 1 second, then continue to normal display
+    present();
+    currentMessage = "Ready";
+    messageStartTime = millis();
+    messageDuration = 1000;
+    showingMessage = true;
 }
 
 void Display::clear() {
@@ -621,7 +625,32 @@ void Display::clear() {
     }
     
     display->clearDisplay();
+    present();
+}
+
+void Display::present() {
+    // The SSD1306 retains its framebuffer. Avoid retransmitting 512 bytes
+    // over I2C every 100 ms when the visible digits have not changed.
+    const uint8_t* frame = display->getBuffer();
+    if (frameSent && memcmp(frame, lastFrame, sizeof(lastFrame)) == 0) return;
     display->display();
+    memcpy(lastFrame, frame, sizeof(lastFrame));
+    frameSent = true;
+}
+
+void Display::setIdleDimmed(bool dimmed) {
+    if (!displayConnected || idleDimmed == dimmed) return;
+    idleDimmed = dimmed;
+    setBrightness(dimmed ? 16 : 128);
+}
+
+void Display::powerOff() {
+    if (!displayConnected) {
+        return;
+    }
+    display->ssd1306_command(SSD1306_DISPLAYOFF);   // 0xAE: panel off
+    display->ssd1306_command(SSD1306_CHARGEPUMP);   // 0x8D
+    display->ssd1306_command(0x10);                 // disable charge pump
 }
 
 void Display::setBrightness(uint8_t brightness) {
@@ -672,7 +701,7 @@ void Display::drawBluetoothStatus() {
 
 void Display::drawBatteryStatus() {
     // Return early if display is not connected or no battery monitor
-    if (!displayConnected || !batteryPtr) {
+    if (!displayConnected || !batteryPtr || !batteryPtr->hasDivider()) {
         return;
     }
     
@@ -775,7 +804,7 @@ void Display::drawWeight(float weight) {
     // Draw battery status
     drawBatteryStatus();
     
-    display->display();
+    present();
 }
 
 /*
@@ -924,11 +953,12 @@ void Display::showWeightWithFlowAndTimer(float weight) {
     display->setCursor(flowLabelX, 16); // Far right position, below timer
     display->print("F");
     
-    display->display();
+    present();
 }
 
 // Timer management methods
 void Display::startTimer() {
+    if (powerManagerPtr) powerManagerPtr->notifyActivity();
     if (!timerRunning) {
         // Fresh start
         timerStartTime = millis();
@@ -953,6 +983,7 @@ void Display::startTimer() {
 }
 
 void Display::stopTimer() {
+    if (powerManagerPtr) powerManagerPtr->notifyActivity();
     if (timerRunning && !timerPaused) {
         timerPausedTime = millis() - timerStartTime;
         timerPaused = true;
@@ -965,6 +996,7 @@ void Display::stopTimer() {
 }
 
 void Display::resetTimer() {
+    if (powerManagerPtr) powerManagerPtr->notifyActivity();
     timerStartTime = 0;
     timerPausedTime = 0;
     timerRunning = false;
@@ -1003,7 +1035,7 @@ void Display::showStatusPage() {
     display->setTextSize(1);
     
     // Battery percentage (left) - without "BAT:" prefix
-    if (batteryPtr != nullptr) {
+    if (batteryPtr && batteryPtr->hasDivider()) {
         int batteryPercent = batteryPtr->getBatteryPercentage();
         display->setCursor(0, 0);
         display->print(batteryPercent);
@@ -1048,7 +1080,7 @@ void Display::showStatusPage() {
         display->print(WiFi.softAPIP().toString());
     }
     
-    display->display();
+    present();
 }
 
 void Display::toggleStatusPage() {

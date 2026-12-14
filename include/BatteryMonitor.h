@@ -15,6 +15,8 @@ public:
     String getBatteryStatus();  // "Full", "Good", "Low", "Critical"
     
     // Battery state indicators
+    bool hasDivider() const { return dividerPresent; }
+    bool shouldSleep() const { return dividerPresent && lowReadings >= LOW_SAMPLE_COUNT; }
     bool isCharging();  // Future expansion for charge detection
     bool isLowBattery();
     bool isCriticalBattery();
@@ -43,11 +45,13 @@ private:
     
     // Hardware configuration
     static constexpr float VOLTAGE_DIVIDER_RATIO = 2.0f;  // 100k + 100k resistors
-    static constexpr float ADC_REFERENCE = 3.3f;          // ESP32-S3 with ADC_11db attenuation (0-3.3V)
-    static constexpr int ADC_RESOLUTION = 4095;
+    static constexpr uint8_t LOW_SAMPLE_COUNT = 5;
+    bool legacyCalibration = false;
     
     // Calibration and smoothing
     float calibrationOffset = 0.0f;  // Voltage adjustment for accuracy
+    bool dividerPresent = false;
+    uint8_t lowReadings = 0;
     float lastVoltage = 0.0f;        // For smoothing readings
     unsigned long lastUpdate = 0;
     static constexpr unsigned long UPDATE_INTERVAL = 1000; // Update every 1 second

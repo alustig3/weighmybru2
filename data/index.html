@@ -617,7 +617,7 @@
           const segment3 = document.getElementById('batterySegment3');
           const segment4 = document.getElementById('batterySegment4');
           
-          batteryPercentage.innerText = data.battery_percentage + '%';
+          batteryPercentage.innerText = data.battery_available === false ? 'N/A' : data.battery_percentage + '%';
           
           // Calculate segments based on percentage (0-4 segments)
           let activeSegments = 0;

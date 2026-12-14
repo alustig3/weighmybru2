@@ -38,7 +38,7 @@
       <!-- WiFi Power Management -->
       <div class="mb-6 p-4 bg-black-hover rounded">
         <h3 class="text-lg font-semibold mb-3">WiFi Power Management</h3>
-        <p class="text-sm text-gray-400 mb-3">Turn off WiFi to save battery. To turn WiFi back on, hold the touch sensor for 3 seconds.</p>
+        <p class="text-sm text-gray-400 mb-3">Turn off WiFi to save battery. To turn WiFi back on, hold Tare for 5 seconds.</p>
         <button type="button" onclick="turnOffWiFi()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded mr-2">Turn Off WiFi</button>
         <span id="wifiStatus" class="text-gray-400"></span>
       </div>
@@ -103,7 +103,7 @@
 
       <h2 class="text-2xl font-semibold mb-4 mt-8">Auto Sleep</h2>
       <div class="mb-4 p-4 bg-black-hover rounded">
-        <p class="text-sm text-gray-400 mb-4">Automatically put the scale to sleep after a period of inactivity. The timer resets whenever the weight changes beyond the drift threshold.</p>
+        <p class="text-sm text-gray-400 mb-4">The scale sleeps after a period of inactivity. Using the controls or changing the weight beyond the drift threshold restarts the countdown. A running brew timer keeps the scale awake.</p>
         
         <!-- Enable/Disable toggle -->
         <div class="flex items-center mb-5">
@@ -130,7 +130,7 @@
                  class="w-32 px-3 py-2 rounded text-black" />
           <span class="text-gray-400 ml-2">grams</span>
         </div>
-        <p class="text-gray-400 text-sm mb-4">Weight change within this value is treated as drift and ignored. The timer only resets when weight changes by more than this amount.</p>
+        <p class="text-gray-400 text-sm mb-4">Weight change within this value is treated as drift and ignored. Changes accumulate from the last stable weight.</p>
 
         <button type="button" onclick="saveAutoSleepSettings()"
                 class="bg-gray-600 hover:bg-button-green active:bg-green-900 text-white px-4 py-2 rounded">
@@ -304,7 +304,7 @@
 
     // WiFi Power Management Functions
     async function turnOffWiFi() {
-      if (confirm('Turn off WiFi? You will need to hold the touch sensor for 3 seconds to turn it back on.')) {
+      if (confirm('Turn off WiFi? You will need to hold Tare for 5 seconds to turn it back on.')) {
         try {
           const response = await fetch('/api/wifi-enable', {
             method: 'POST',
@@ -312,7 +312,7 @@
             body: 'enabled=false'
           });
           const result = await response.text();
-          document.getElementById('message').textContent = result + ' - WiFi is now off. Hold touch sensor for 3 seconds to turn back on.';
+          document.getElementById('message').textContent = result + ' - WiFi is now off. Hold Tare for 5 seconds to turn it back on.';
         } catch (error) {
           console.error('Error turning off WiFi:', error);
           document.getElementById('message').textContent = 'Error turning off WiFi';

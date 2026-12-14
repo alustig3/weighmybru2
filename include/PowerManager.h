@@ -5,7 +5,8 @@
 #include <esp_sleep.h>
 #include <Preferences.h>
 #include <functional>
-#include <math.h>
+#include <atomic>
+#include "IdleTracker.h"
 
 class Display; // Forward declaration
 
@@ -13,8 +14,11 @@ class PowerManager {
 public:
     PowerManager(uint8_t sleepTouchPin, Display* display = nullptr);
     void begin();
-    void update();
-    void enterDeepSleep();
+    void update(bool tarePressed);
+    void setBeforeSleepCallback(void (*cb)()) { beforeSleep = cb; }
+    // BLE and web handlers may run on another task. Only the main loop touches the display.
+    void notifyActivity() { activityPending = true; }
+    void enterDeepSleep(bool showMessage = true);
     void setSleepTouchThreshold(uint16_t threshold);
     bool isSleepTouchPressed();
     void setDisplay(Display* display);
@@ -30,7 +34,7 @@ public:
 
     // Auto-sleep feature
     void notifyWeight(float weight);
-    void loadAutoSleepSettings();
+    void loadAutoSleepSettings(bool defaultEnabled);
     void saveAutoSleepSettings();
     void setAutoSleepEnabled(bool enabled) { _autoSleepEnabled = enabled; }
     void setAutoSleepTime(int seconds)     { _autoSleepTime    = seconds; }
@@ -72,9 +76,12 @@ private:
     bool          _autoSleepEnabled;
     int           _autoSleepTime;        // seconds before sleeping
     float         _autoSleepDrift;       // grams of drift to ignore
-    float         _autoSleepBaseline;    // weight at start of idle window
-    unsigned long _autoSleepWindowStart; // millis() when idle window began
-    bool          _autoSleepHasBaseline; // true once first weight received
+    IdleTracker idle;
+    std::atomic<bool> activityPending{false};
+    bool autoCountdown = false;
+    bool ignoreWakePress = false;
+    void (*beforeSleep)() = nullptr;
+    void sleepUntilButtonChange();
 };
 
 #endif

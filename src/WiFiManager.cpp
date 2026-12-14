@@ -3,7 +3,7 @@
 #include <Preferences.h>
 #include <ESPmDNS.h>
 #include <EEPROM.h>
-#include "WebServer.h"  // For web server control
+#include "BoardConfig.h"
 
 // ESP-IDF includes for advanced WiFi power management (SuperMini antenna fix)
 #ifdef ESP_IDF_VERSION_MAJOR
@@ -11,26 +11,17 @@
     #include "esp_err.h"
 #endif
 
-/* 
- * WiFi Power Optimization Strategy:
- * 
- * STA Mode (60mA typical):
- * - Uses maximum TX power (19.5dBm) for connection reliability
- * - Enables WiFi sleep mode for BLE coexistence
- * - Single connection to router - lower overhead
- * 
- * AP Mode (90mA typical, optimized to ~70mA):
- * - Reduced TX power to 15dBm (sufficient for local connections)
- * - Increased beacon interval from 100ms to 200ms
- * - Limited to 2 max clients instead of 4
- * - Enabled AP power save mode
- * - Expected power reduction: 20-30mA
- * 
- * WiFi Disabled (50mA typical):
- * - Complete WiFi subsystem shutdown
- * - CPU frequency reduced to 80MHz
- * - Bluetooth remains active for scale functionality
- */
+// On the XIAO, a long tare press enables WiFi for this session. Preserve
+// existing installations with an explicit boot preference until switched off.
+#ifdef BOARD_TYPE_XIAO
+static constexpr bool WIFI_DEFAULT_ON = false;
+#else
+static constexpr bool WIFI_DEFAULT_ON = true;
+#endif
+
+static void (*startServices)() = nullptr;
+static void (*stopServices)() = nullptr;
+static void startWiFi();
 
 Preferences wifiPrefs;
 
@@ -61,9 +52,8 @@ const char* ap_ssid = "WeighMyBru-AP";
 const char* ap_password = "";
 
 // WiFi Power Management State
-static bool wifiEnabled = true; // WiFi enabled by default
+static bool wifiEnabled = WIFI_DEFAULT_ON;
 static bool wifiEnabledCached = false;
-static wifi_mode_t previousWiFiMode = WIFI_OFF; // Store previous mode when disabling WiFi
 
 unsigned long startAttemptTime = 0;
 const unsigned long timeout = 10000; // 10 seconds
@@ -221,12 +211,10 @@ bool loadWiFiCredentialsFromEEPROM() {
     }
 }
 
-void loadWiFiCredentials(char* ssid, char* password, size_t maxLen) {
+static void loadWiFiCredentials(char (&ssid)[33], char (&password)[65]) {
     loadWiFiCredentialsFromEEPROM();
-    strncpy(ssid, cachedSSID.c_str(), maxLen - 1);
-    strncpy(password, cachedPassword.c_str(), maxLen - 1);
-    ssid[maxLen - 1] = '\0';
-    password[maxLen - 1] = '\0';
+    strlcpy(ssid, cachedSSID.c_str(), sizeof(ssid));
+    strlcpy(password, cachedPassword.c_str(), sizeof(password));
 }
 
 String getStoredSSID() {
@@ -251,54 +239,51 @@ String getStoredPassword() {
     return cachedPassword;
 }
 
-void setupWiFi() {
-    // Debug: Show what state we're loading
-    Serial.println("=== WiFi SETUP DEBUG ===");
-    bool wifi_should_be_enabled = loadWiFiEnabledState();
-    Serial.printf("WiFi state on boot: %s\n", wifi_should_be_enabled ? "ENABLED" : "DISABLED");
-    Serial.println("========================");
-    
-    // Check if WiFi should be enabled
-    if (!wifi_should_be_enabled) {
-        Serial.println("WiFi is disabled - ensuring proper low-power state for battery saving");
-        // Use the proper disable function to ensure clean shutdown
-        WiFi.disconnect(true);
-        WiFi.mode(WIFI_OFF);
-        delay(100); // Ensure hardware state settles
-        
-        // Additional ESP-IDF level power management for maximum power savings
-        #ifdef ESP_IDF_VERSION_MAJOR
-            esp_err_t result = esp_wifi_stop();
-            if (result == ESP_OK) {
-                Serial.println("ESP-IDF WiFi subsystem stopped for maximum power saving");
-            } else {
-                Serial.printf("ESP-IDF WiFi stop failed: %s\n", esp_err_to_name(result));
-            }
-        #endif
-        
-        Serial.println("WiFi hardware properly disabled for maximum battery life");
-        return;
+void setupWiFi(void (*onStarted)(), void (*onStopping)()) {
+    startServices = onStarted;
+    stopServices = onStopping;
+    if (isWiFiEnabled()) {
+        startWiFi();
+    } else {
+        Serial.println("WiFi off. Hold tare for 5 seconds to enable.");
     }
-
-    setupWiFiForced();
 }
 
-void setupWiFiForced() {
-    Serial.println("=== FORCING WiFi INITIALIZATION ===");
-    
+static void configureTransmitPower(wifi_mode_t mode) {
+    // Apply after the interface starts. The driver reports quarter-dBm units.
+    const bool ap = mode == WIFI_AP;
+#ifdef BOARD_TYPE_XIAO
+    const wifi_power_t limit = WIFI_POWER_19_5dBm;
+#else
+    // Preserve the SuperMini's existing beacon interval and power limits.
+    if (ap) {
+        wifi_config_t config;
+        if (esp_wifi_get_config(WIFI_IF_AP, &config) == ESP_OK && config.ap.beacon_interval != 200) {
+            config.ap.beacon_interval = 200;
+            if (esp_wifi_set_config(WIFI_IF_AP, &config) != ESP_OK) {
+                Serial.println("Failed to set AP beacon interval");
+            }
+        }
+    } else if (!ENABLE_SUPERMINI_ANTENNA_FIX) {
+        return;
+    }
+    const wifi_power_t limit = ap ? WIFI_POWER_15dBm : static_cast<wifi_power_t>(40);
+#endif
+    int8_t power = 0;
+    if (esp_wifi_set_max_tx_power(limit) == ESP_OK && esp_wifi_get_max_tx_power(&power) == ESP_OK) {
+        Serial.printf("%s TX power limit: %.2f dBm\n", ap ? "AP" : "STA", power / 4.0f);
+    } else {
+        Serial.println("Could not set or verify WiFi TX power limit");
+    }
+}
+
+static void startWiFi() {
+    WiFi.setHostname("weighmybru");
+    WiFi.persistent(false); // Credentials are already managed by Preferences.
+    WiFi.setSleep(true);
     char ssid[33] = {0};
     char password[65] = {0};
-    loadWiFiCredentials(ssid, password, sizeof(ssid));
-    
-    // Ensure WiFi is completely reset first
-    Serial.println("=== WIFI ANTENNA OPTIMIZATION ===");
-    Serial.println("Resetting WiFi subsystem...");
-    WiFi.disconnect(true);
-    WiFi.mode(WIFI_OFF);
-    delay(500); // Longer delay for complete reset
-    
-    // Apply SuperMini antenna fix for boards with poor antenna design
-    applySuperMiniAntennaFix();
+    loadWiFiCredentials(ssid, password);
     
     // Check if we have stored credentials - prioritize STA connection
     if (strlen(ssid) > 0) {
@@ -310,12 +295,8 @@ void setupWiFiForced() {
         WiFi.mode(WIFI_STA);
         delay(1000); // Ensure mode switch is stable
         
-        // ANTENNA FIX: Reapply power settings after mode switch for SuperMini boards
-        // Mode switch can reset power levels, so reapply the fix
-        if (ENABLE_SUPERMINI_ANTENNA_FIX) {
-            applySuperMiniAntennaFix();
-        }
-        
+        configureTransmitPower(WIFI_STA);
+
         startAttemptTime = millis();
         WiFi.begin(ssid, password);
         
@@ -354,7 +335,7 @@ void setupWiFiForced() {
             
             // Setup mDNS for STA mode
             setupmDNS();
-            
+            if (startServices) startServices();
             return; // Exit early - we're connected via STA, no need for AP
         } else {
             Serial.println("\nSTA CONNECTION FAILED");
@@ -382,48 +363,31 @@ void setupWiFiForced() {
     // Reduced max clients from 4 to 2 for lower power consumption
     apStarted = WiFi.softAP(ap_ssid, ap_password, 6, false, 2); // Channel 6, broadcast SSID, max 2 clients
     
-    if (apStarted) {
-        // Apply AP-specific power optimizations to reduce battery consumption
-        applyAPModePowerOptimization();
-        
-        Serial.println("AP started successfully on channel 6 (power optimized)");
-    } else {
+    if (!apStarted) {
         Serial.println("Channel 6 failed, trying channel 1...");
-        apStarted = WiFi.softAP(ap_ssid, ap_password, 1, false, 2); // Channel 1, broadcast SSID, max 2 clients
-        
-        if (apStarted) {
-            // Apply AP-specific power optimizations
-            applyAPModePowerOptimization();
-            Serial.println("AP started successfully on channel 1 (power optimized)");
-        } else {
-            Serial.println("Channel 1 failed, trying default settings...");
-            apStarted = WiFi.softAP(ap_ssid); // Simplest possible configuration
-            if (apStarted) {
-                Serial.println("AP started with default settings");
-                // Still apply power optimization even with default settings
-                applyAPModePowerOptimization();
-            }
-        }
+        apStarted = WiFi.softAP(ap_ssid, ap_password, 1, false, 2);
     }
-    
+    if (!apStarted) {
+        Serial.println("Channel 1 failed, trying default settings...");
+        apStarted = WiFi.softAP(ap_ssid);
+    }
+
     if (apStarted) {
-        // Apply AP mode power optimizations for battery efficiency
-        applyAPModePowerOptimization();
+        configureTransmitPower(WIFI_AP);
         
         Serial.println("=== AP MODE ACTIVE (POWER OPTIMIZED) ===");
         Serial.println("AP SSID: " + String(ap_ssid));
         Serial.println("AP IP: " + WiFi.softAPIP().toString());
         Serial.println("AP MAC: " + WiFi.softAPmacAddress());
         Serial.printf("AP Channel: %d\n", WiFi.channel());
-        Serial.printf("WiFi TX Power: %d dBm (optimized for battery)\n", WiFi.getTxPower());
         Serial.println("Max Clients: 2 (reduced for power savings)");
-        Serial.println("Beacon Interval: 200ms (increased for power savings)");
         Serial.println("Connect to 'WeighMyBru-AP' to configure WiFi");
         Serial.println("Access: http://192.168.4.1 or http://weighmybru.local");
         Serial.println("========================================");
         
         // Setup mDNS for AP mode
         setupmDNS();
+        if (startServices) startServices();
     } else {
         Serial.println("ERROR: AP failed to start - hardware or RF issue suspected");
     }
@@ -486,7 +450,7 @@ void maintainWiFi() {
                 // Try to reconnect to saved credentials
                 char ssid[33] = {0};
                 char password[65] = {0};
-                loadWiFiCredentials(ssid, password, sizeof(ssid));
+                loadWiFiCredentials(ssid, password);
                 
                 if (strlen(ssid) > 0) {
                     Serial.println("Attempting to reconnect to: " + String(ssid));
@@ -548,13 +512,8 @@ bool attemptSTAConnection(const char* ssid, const char* password) {
     WiFi.mode(WIFI_STA);
     delay(1000); // Allow mode switch to stabilize
     
-    // ANTENNA FIX: Reapply power settings after mode switch for SuperMini boards
-    if (ENABLE_SUPERMINI_ANTENNA_FIX) {
-        Serial.println("Reapplying SuperMini antenna fix after mode switch...");
-        applySuperMiniAntennaFix();
-    }
-    
-    // Attempt connection with new credentials
+    configureTransmitPower(WIFI_STA);
+
     startAttemptTime = millis();
     WiFi.begin(ssid, password);
     
@@ -614,8 +573,7 @@ void switchToAPMode() {
     bool apStarted = WiFi.softAP(ap_ssid, ap_password, 6, false, 2); // Reduced to 2 clients for power savings
     
     if (apStarted) {
-        // Apply AP-specific power optimizations for battery efficiency 
-        applyAPModePowerOptimization();
+        configureTransmitPower(WIFI_AP);
         
         Serial.println("AP MODE RESTORED (POWER OPTIMIZED)");
         Serial.println("==================");
@@ -633,99 +591,13 @@ void switchToAPMode() {
         Serial.println("Retrying with minimal settings...");
         // Try with minimal settings as fallback
         if (WiFi.softAP(ap_ssid)) {
+            configureTransmitPower(WIFI_AP);
             Serial.println("AP started with minimal settings");
             setupmDNS();
         } else {
             Serial.println("FATAL: Cannot start AP mode - WiFi hardware issue?");
         }
     }
-}
-
-// Apply SuperMini antenna fix for boards with poor antenna design
-void applySuperMiniAntennaFix() {
-    if (!ENABLE_SUPERMINI_ANTENNA_FIX) {
-        Serial.println("SuperMini antenna fix disabled in configuration");
-        return;
-    }
-    
-    Serial.println("Applying SuperMini antenna fix...");
-    
-    // Check current WiFi mode to apply appropriate power settings
-    wifi_mode_t currentMode = WiFi.getMode();
-    
-    if (currentMode == WIFI_STA) {
-        // STA mode needs maximum power for connection reliability
-        WiFi.setTxPower(WIFI_POWER_19_5dBm);
-        Serial.println("STA mode - Arduino framework power: 19.5dBm (maximum for reliability)");
-        
-        // ESP-IDF level power boost for STA mode
-        #ifdef ESP_IDF_VERSION_MAJOR
-            esp_err_t result = esp_wifi_set_max_tx_power(40); // 10dBm (40 = 4 * 10dBm)
-            if (result == ESP_OK) {
-                Serial.println("STA mode - ESP-IDF max TX power: 10dBm (touch-antenna fix applied)");
-            } else {
-                Serial.printf("ESP-IDF power setting failed: %s\n", esp_err_to_name(result));
-            }
-        #endif
-    } else {
-        // For AP mode, we'll handle power optimization separately 
-        // Just apply basic antenna fix here
-        WiFi.setTxPower(WIFI_POWER_19_5dBm);
-        Serial.println("Non-STA mode - Arduino framework power: 19.5dBm (will be optimized separately)");
-        
-        #ifdef ESP_IDF_VERSION_MAJOR
-            esp_err_t result = esp_wifi_set_max_tx_power(40);
-            if (result == ESP_OK) {
-                Serial.println("Non-STA mode - ESP-IDF max TX power: 10dBm");
-            } else {
-                Serial.printf("ESP-IDF power setting failed: %s\n", esp_err_to_name(result));
-            }
-        #endif
-    }
-    
-    #ifndef ESP_IDF_VERSION_MAJOR
-        Serial.println("ESP-IDF functions not available - using Arduino framework only");
-    #endif
-    
-    Serial.println("SuperMini antenna optimization complete");
-    Serial.println("   This fixes the common 'touch antenna to work' issue");
-}
-
-// Apply AP mode specific power optimizations for battery efficiency
-void applyAPModePowerOptimization() {
-    Serial.println("Applying AP mode power optimizations...");
-    
-    #ifdef ESP_IDF_VERSION_MAJOR
-        // Reduce AP mode TX power for battery savings (AP doesn't need max range like STA)
-        WiFi.setTxPower(WIFI_POWER_15dBm); // Reduced from 19.5dBm to 15dBm for AP mode
-        Serial.println("AP TX power reduced to 15dBm for battery efficiency");
-        
-        // Configure AP beacon interval for power savings
-        wifi_config_t ap_config;
-        esp_err_t result = esp_wifi_get_config(WIFI_IF_AP, &ap_config);
-        if (result == ESP_OK) {
-            ap_config.ap.beacon_interval = 200; // Increase from default 100ms to 200ms
-            result = esp_wifi_set_config(WIFI_IF_AP, &ap_config);
-            if (result == ESP_OK) {
-                Serial.println("AP beacon interval increased to 200ms for power savings");
-            } else {
-                Serial.printf("Failed to set beacon interval: %s\n", esp_err_to_name(result));
-            }
-        } else {
-            Serial.printf("Failed to get AP config: %s\n", esp_err_to_name(result));
-        }
-        
-        // Set AP mode power save parameters
-        esp_wifi_set_ps(WIFI_PS_MIN_MODEM); // Enable minimal power save for AP mode
-        Serial.println("AP power save mode enabled");
-        
-    #else
-        // Fallback for non-ESP-IDF builds
-        WiFi.setTxPower(WIFI_POWER_15dBm);
-        Serial.println("AP power reduced to 15dBm (basic optimization)");
-    #endif
-    
-    Serial.println("AP power optimization complete - should reduce consumption by ~20-30mA");
 }
 
 // Get current WiFi signal strength in dBm
@@ -770,7 +642,7 @@ String getWiFiConnectionInfo() {
         info += "\"signal_strength\":" + String(WiFi.RSSI()) + ",";
         info += "\"signal_quality\":\"" + getWiFiSignalQuality() + "\",";
         info += "\"channel\":" + String(WiFi.channel()) + ",";
-        info += "\"tx_power\":" + String(WiFi.getTxPower()) + ",";
+        info += "\"tx_power\":" + String(WiFi.getTxPower() / 4.0f, 2) + ",";
         info += "\"ip\":\"" + WiFi.localIP().toString() + "\",";
         info += "\"gateway\":\"" + WiFi.gatewayIP().toString() + "\",";
         info += "\"dns\":\"" + WiFi.dnsIP().toString() + "\",";
@@ -782,7 +654,7 @@ String getWiFiConnectionInfo() {
         info += "\"signal_strength\":null,";
         info += "\"signal_quality\":\"N/A - AP Mode\",";
         info += "\"channel\":" + String(WiFi.channel()) + ",";
-        info += "\"tx_power\":" + String(WiFi.getTxPower()) + ",";
+        info += "\"tx_power\":" + String(WiFi.getTxPower() / 4.0f, 2) + ",";
         info += "\"ip\":\"" + WiFi.softAPIP().toString() + "\",";
         info += "\"gateway\":\"N/A\",";
         info += "\"dns\":\"N/A\",";
@@ -853,7 +725,7 @@ bool loadWiFiEnabledState() {
         }
         wifiPrefs.end();
     } else {
-        Serial.println("✗ Failed to access NVS for WiFi state");
+        Serial.println("No saved WiFi preference");
     }
     
     // Method 2: Try to load from EEPROM backup
@@ -886,8 +758,8 @@ bool loadWiFiEnabledState() {
         wifiEnabled = eeprom_enabled;
         Serial.printf("WiFi state from EEPROM only: %s\n", wifiEnabled ? "ENABLED" : "DISABLED");
     } else {
-        wifiEnabled = true; // Default to enabled on first boot
-        Serial.println("WiFi state: DEFAULT (ENABLED) - first boot detected");
+        wifiEnabled = WIFI_DEFAULT_ON;
+        Serial.printf("Default WiFi state: %s\n", wifiEnabled ? "ON" : "OFF");
     }
     
     wifiEnabledCached = true;
@@ -959,95 +831,33 @@ void resetWiFiEnabledState() {
     
     // Clear cache
     wifiEnabledCached = false;
-    wifiEnabled = true; // Reset to default
+    wifiEnabled = WIFI_DEFAULT_ON;
     
     Serial.println("WiFi state reset complete - next boot will use defaults");
 }
 
 void enableWiFi() {
-    Serial.println("Enabling WiFi...");
-    
-    // Save the enabled state
+    if (WiFi.getMode() != WIFI_OFF) return;
+#ifdef BOARD_TYPE_XIAO
+    wifiEnabled = true;
+    wifiEnabledCached = true;
+#else
     saveWiFiEnabledState(true);
-    
-    // If WiFi was previously off, restore it properly
-    if (WiFi.getMode() == WIFI_OFF) {
-        // Restart ESP-IDF WiFi subsystem if it was stopped
-        #ifdef ESP_IDF_VERSION_MAJOR
-            esp_err_t result = esp_wifi_start();
-            if (result == ESP_OK) {
-                Serial.println("ESP-IDF WiFi subsystem restarted");
-            }
-        #endif
-        
-        delay(100); // Allow subsystem to initialize
-        
-        // Try to restore to STA mode first if we have credentials
-        if (loadWiFiCredentialsFromEEPROM() && !cachedSSID.isEmpty()) {
-            Serial.println("Attempting to reconnect to saved network...");
-            if (attemptSTAConnection(cachedSSID.c_str(), cachedPassword.c_str())) {
-                Serial.println("WiFi reconnected to STA mode");
-                startWebServer(); // Start web server when WiFi is enabled
-                return;
-            }
-        }
-        
-        // Fall back to AP mode if STA connection fails
-        Serial.println("Starting WiFi in AP mode...");
-        switchToAPMode();
-        startWebServer(); // Start web server when WiFi is enabled
-    }
-    
-    Serial.println("WiFi enabled");
+#endif
+    startWiFi();
 }
 
 void disableWiFi() {
-    Serial.println("Disabling WiFi to save battery...");
-    
-    // Stop web server first to prevent TCP/IP stack issues
-    stopWebServer();
-    
-    // Save current mode before disabling
-    previousWiFiMode = WiFi.getMode();
-    
-    // Save the disabled state
     saveWiFiEnabledState(false);
-    
-    // Gracefully close active connections before disabling WiFi
-    Serial.println("Closing active connections...");
-    
-    // Give time for current HTTP responses to complete
-    delay(100);
-    
-    // Properly disconnect based on current mode
-    if (previousWiFiMode == WIFI_STA || previousWiFiMode == WIFI_AP_STA) {
-        Serial.println("Disconnecting from STA...");
-        WiFi.disconnect(true);
-    }
-    
-    if (previousWiFiMode == WIFI_AP || previousWiFiMode == WIFI_AP_STA) {
-        Serial.println("Stopping AP mode...");
-        WiFi.softAPdisconnect(true);
-    }
-    
-    // Additional delay to ensure cleanup
-    delay(200);
-    
-    // Now safely turn off WiFi
+    stopWiFi();
+}
+
+void stopWiFi() {
+    if (WiFi.getMode() == WIFI_OFF) return;
+    if (stopServices) stopServices();
+    MDNS.end();
     WiFi.mode(WIFI_OFF);
-    
-    // Additional ESP-IDF level power management for maximum power savings
-    #ifdef ESP_IDF_VERSION_MAJOR
-        esp_err_t result = esp_wifi_stop();
-        if (result == ESP_OK) {
-            Serial.println("ESP-IDF WiFi subsystem stopped for maximum power saving");
-        }
-    #endif
-    
-    // Final delay to ensure all hardware is in low-power state
-    delay(100);
-    
-    Serial.println("WiFi disabled - maximum battery saving mode active");
+    Serial.println("WiFi stopped");
 }
 
 void toggleWiFi() {

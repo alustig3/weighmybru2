@@ -1,4 +1,5 @@
 #include "Scale.h"
+#include <driver/rtc_io.h>
 #include "WebServer.h"
 #include "Calibration.h"
 #include "FlowRate.h"
@@ -44,6 +45,10 @@ bool Scale::begin() {
     
     // Initialize HX711 with error handling
     Serial.println("Initializing HX711...");
+    // If we woke from deep sleep, PD_SCK is still latched HIGH (HX711 powered down).
+    // Release the hold so the HX711 library can drive the clock again.
+    rtc_gpio_hold_dis((gpio_num_t)clockPin);
+    rtc_gpio_deinit((gpio_num_t)clockPin);
     hx711.begin(dataPin, clockPin);
     hx711.set_scale(calibrationFactor);
     
@@ -52,8 +57,9 @@ bool Scale::begin() {
     unsigned long startTime = millis();
     bool testPassed = false;
     
-    // Try to get a reading with 3 second timeout
-    while (millis() - startTime < 3000) {
+    // begin() has already waited up to 500 ms for the first conversion.
+    // Retry for a further second, including at the slower 10 SPS rate.
+    while (millis() - startTime < 1000) {
         if (hx711.is_ready()) {
             long testReading = hx711.read();
             if (testReading != 0) {  // HX711 returns 0 when not connected

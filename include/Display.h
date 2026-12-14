@@ -32,7 +32,8 @@ public:
     void showStatusPage(); // Show status page with battery, BLE, WiFi, and scale status
     void toggleStatusPage(); // Toggle between main display and status page
     void clear();
-    void setBrightness(uint8_t brightness);
+    void powerOff(); // Display off + charge pump off (for deep sleep)
+    void setIdleDimmed(bool dimmed);
     
     // Bluetooth connection status
     void setBluetoothScale(BluetoothScale* bluetooth);
@@ -64,10 +65,15 @@ private:
     BatteryMonitor* batteryPtr;
     class WiFiManager* wifiManagerPtr;
     Adafruit_SSD1306* display;
-    bool displayConnected; // Track if display is actually connected
+    bool displayConnected = false;
+    bool idleDimmed = false;
+    void setBrightness(uint8_t brightness);
+    void present();
     
     static const uint8_t SCREEN_WIDTH = 128;
     static const uint8_t SCREEN_HEIGHT = 32;
+    uint8_t lastFrame[SCREEN_WIDTH * SCREEN_HEIGHT / 8] = {};
+    bool frameSent = false;
     static const uint8_t OLED_RESET = -1; // Reset pin not used
     static const uint8_t SCREEN_ADDRESS = 0x3C; // Common I2C address for SSD1306
     

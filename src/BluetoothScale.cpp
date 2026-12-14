@@ -192,6 +192,12 @@ void BluetoothScale::initializeBLE() {
     }
     
     advertising->addServiceUUID(SERVICE_UUID);
+#ifdef BOARD_XIAO
+    // 100–150 ms instead of NimBLE's 30–60 ms. The connected link and
+    // weight notification rate are independent of discovery advertising.
+    advertising->setMinInterval(160);
+    advertising->setMaxInterval(240);
+#endif
     
     // Set proper connection interval preferences to avoid packet rejection
     // and ensure reliable discovery on all ESP32-S3 variants
@@ -390,6 +396,7 @@ uint8_t BluetoothScale::calculateChecksum(const uint8_t* data, size_t length) {
 }
 
 void BluetoothScale::handleTareCommand() {
+    if (onActivity) onActivity();
     if (scale) {
         Serial.println("BluetoothScale: Executing tare command");
         scale->tare(10);
@@ -495,6 +502,7 @@ void BluetoothScale::processIncomingMessage(uint8_t* data, size_t length) {
 
 // BLE Server Callbacks
 void BluetoothScale::onConnect(NimBLEServer* pServer) {
+    if (onActivity) onActivity();
     deviceConnected = true;
     NimBLEDevice::stopAdvertising();
     Serial.println("BluetoothScale: Device connected");

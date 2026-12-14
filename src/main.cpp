@@ -1,12 +1,3 @@
-#include <WiFi.h>
-#include <ESPAsyncWebServer.h>
-#include <LittleFS.h>
-#include <ESPmDNS.h>
-#include <esp_sleep.h>
-#ifdef ESP_IDF_VERSION_MAJOR
-    #include "esp_wifi.h"
-    #include "esp_err.h"
-#endif
 #include "WebServer.h"
 #include "Scale.h"
 #include "WiFiManager.h"
@@ -39,8 +30,21 @@ PowerManager powerManager(sleepTouchPin, &oledDisplay);
 BatteryMonitor batteryMonitor(batteryPin);
 SmbComms smbComms;
 
+static void checkBattery() {
+  if (!batteryMonitor.shouldSleep()) return;
+  float voltage = batteryMonitor.getBatteryVoltage();
+  Serial.printf("Battery low (%.2fV), entering sleep\n", voltage);
+  if (oledDisplay.isConnected()) {
+    oledDisplay.setIdleDimmed(false);
+    oledDisplay.showBatteryLowMessage(voltage, 3000);
+    delay(3000);
+  }
+  powerManager.enterDeepSleep(false);
+}
+
 void setup() {
   Serial.begin(115200);
+  powerManager.begin();
   
   // Set CPU frequency explicitly for power optimization
   setCpuFrequencyMhz(80);
@@ -56,6 +60,12 @@ void setup() {
   Serial.printf("CPU Frequency: %dMHz (Power Optimized)\n", getCpuFrequencyMhz());
   Serial.println("=================================");
   
+  Serial.printf("Wake cause: %d\n", esp_sleep_get_wakeup_cause());
+  // Check the cell before starting either radio or initializing the scale.
+  batteryMonitor.begin();
+  oledDisplay.begin();
+  checkBattery();
+
   // Link scale and flow rate for tare operation coordination
   scale.setFlowRatePtr(&flowRate);
   
@@ -67,91 +77,19 @@ void setup() {
     delay(1000);
   }
   
-  // CRITICAL: Initialize BLE FIRST before WiFi to prevent radio conflicts
-  Serial.println("Initializing BLE FIRST for GaggiMate compatibility...");
-  Serial.printf("Free heap before BLE init: %u bytes\n", ESP.getFreeHeap());
-  Serial.printf("Free PSRAM before BLE init: %u bytes\n", ESP.getFreePsram());
-  
-  try {
-    bluetoothScale.begin();  // Initialize BLE without scale reference
-    Serial.println("BLE initialized successfully - GaggiMate should be able to connect");
-    Serial.printf("Free heap after BLE init: %u bytes\n", ESP.getFreeHeap());
-    Serial.printf("Free PSRAM after BLE init: %u bytes\n", ESP.getFreePsram());
-  } catch (...) {
-    Serial.println("BLE initialization failed - continuing without Bluetooth");
-    Serial.printf("Free heap after BLE fail: %u bytes\n", ESP.getFreeHeap());
-  }
-  
-  // Initialize display with error handling - don't block if display fails
-  Serial.println("Initializing display...");
-  bool displayAvailable = oledDisplay.begin();
-  
-  if (!displayAvailable) {
-    Serial.println("WARNING: Display initialization failed!");
-    Serial.println("System will continue in headless mode without display.");
-    Serial.println("All functionality remains available via web interface.");
-  } else {
-    Serial.println("Display initialized - ready for visual feedback");
-    // Set reduced brightness for power optimization
-    oledDisplay.setBrightness(128);  // 50% brightness vs 255 max
-    Serial.println("Display brightness set to 50% for power optimization");
-  }
-  
-  // Check wake-up reason and show appropriate message
-  esp_sleep_wakeup_cause_t wakeup_reason = esp_sleep_get_wakeup_cause();
-  switch(wakeup_reason) {
-    case ESP_SLEEP_WAKEUP_EXT0:
-      Serial.println("Wakeup caused by external signal (touch sensor)");
-      // Show the same starting message as normal boot for consistency
-      delay(1500);
-      break;
-    case ESP_SLEEP_WAKEUP_EXT1:
-      Serial.println("Wakeup caused by external signal using RTC_CNTL");
-      break;
-    case ESP_SLEEP_WAKEUP_TIMER:
-      Serial.println("Wakeup caused by timer");
-      break;
-    case ESP_SLEEP_WAKEUP_TOUCHPAD:
-      Serial.println("Wakeup caused by touchpad");
-      break;
-    default:
-      Serial.println("Wakeup was not caused by deep sleep: " + String(wakeup_reason));
-      // For normal startup, the begin() method already shows a startup message
-      delay(1000);
-      break;
-  }
-  //Wait for BLE to finish intitalizing before starting WiFi
-  delay(1500); 
-  
-  // Initialize WiFi power management BEFORE any WiFi operations
-  Serial.println("Initializing WiFi power management...");
-  
-  // CRITICAL: Force WiFi completely off first to ensure clean state
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_OFF);
-  delay(1000); // Allow hardware to fully reset
-  
-  // Debug: Uncomment the next line to force reset WiFi state for testing
-  // resetWiFiEnabledState(); // DISABLED - state has been cleared
-  
-  // ALWAYS enable WiFi power management for optimal battery life
-  WiFi.setSleep(true);
-  Serial.println("WiFi power management enabled for battery optimization");
-  
-  // CRITICAL: Always setup WiFi first (like tare button scenario)
-  // This ensures all WiFi subsystems are properly initialized
-  // Then disable it cleanly if needed (replicating tare button sequence)
-  Serial.println("FORCING WiFi initialization to replicate tare button scenario...");
-  setupWiFiForced(); // Use forced setup to bypass state checks
+  // Keep BLE available independently of WiFi, including on a headless XIAO.
+  bluetoothScale.setActivityCallback([]() { powerManager.notifyActivity(); });
+  bluetoothScale.setDisplay(&oledDisplay);
+  bluetoothScale.begin();
+  oledDisplay.setBluetoothScale(&bluetoothScale);
+  oledDisplay.setPowerManager(&powerManager);
+  oledDisplay.setBatteryMonitor(&batteryMonitor);
 
-  // Wait for WiFi to fully stabilize after BLE is already running
-  delay(1500);
-  Serial.printf("Version: %s\n", ESP.getSdkVersion());
   // Initialize scale with error handling - don't block web server if HX711 fails
   Serial.println("Initializing scale...");
   if (!scale.begin()) {
     Serial.println("WARNING: Scale (HX711) initialization failed!");
-    Serial.println("Web server will continue to run, but scale readings will not be available.");
+    Serial.println("Scale readings unavailable. Bluetooth and WiFi controls remain available.");
     Serial.println("Check HX711 wiring and connections.");
   } else {
     Serial.println("Scale initialized successfully");
@@ -159,105 +97,40 @@ void setup() {
     bluetoothScale.setScale(&scale);
   }
   
-  // BLE was initialized earlier - no need to initialize again
-  // bluetoothScale.begin(&scale);
-  
-  // Set bluetooth reference in display for status indicator (if display available)
-  if (oledDisplay.isConnected()) {
-    oledDisplay.setBluetoothScale(&bluetoothScale);
-  }
-  
-  // Set display reference in bluetooth for timer control
-  bluetoothScale.setDisplay(&oledDisplay);
-  
-  // Set power manager reference in display for timer state synchronization (if display available)
-  if (oledDisplay.isConnected()) {
-    oledDisplay.setPowerManager(&powerManager);
-  }
-  
-  // Set battery monitor reference in display for battery status (if display available)
-  if (oledDisplay.isConnected()) {
-    oledDisplay.setBatteryMonitor(&batteryMonitor);
-  }
-
-  // Initialize touch sensor
   touchSensor.begin();
-
-  // Initialize power manager
-  powerManager.begin();
-  powerManager.loadAutoSleepSettings();
-
-  // Initialize battery monitor
-  batteryMonitor.begin();
-
-  // Check for low battery - prevent boot if voltage too low
-  float batteryVoltage = batteryMonitor.getBatteryVoltage();
-  if (batteryVoltage < 3.2f && batteryVoltage > 0.1f) { // > 0.1f to avoid false readings
-    Serial.printf("CRITICAL: Battery voltage too low (%.2fV) - entering sleep\n", batteryVoltage);
-    
-    // Show battery low message on display with large, centered formatting
-    if (oledDisplay.isConnected()) {
-      oledDisplay.showBatteryLowMessage(batteryVoltage, 3000);
-    }
-    
-    delay(3000); // Show message for 3 seconds
-    
-    // Force clear any display state and sleep immediately
-    if (oledDisplay.isConnected()) {
-      oledDisplay.clear();
-    }
-    
-    Serial.println("Forcing deep sleep now...");
-    esp_deep_sleep_start();
-  }
-  
-  Serial.printf("Battery voltage OK (%.2fV) - continuing boot\n", batteryVoltage);
-
-  // Show IP addresses and welcome message if display is available
-  delay(100); // Small delay to ensure WiFi is fully initialized
-  if (oledDisplay.isConnected()) {
-    oledDisplay.showIPAddresses();
-  }
-
-  // Link display to touch sensor for tare feedback (if display available)
-  if (oledDisplay.isConnected()) {
-    touchSensor.setDisplay(&oledDisplay);
-  }
-  
-  // Link flow rate to touch sensor for averaging reset on tare
+  touchSensor.setDisplay(&oledDisplay);
   touchSensor.setFlowRate(&flowRate);
 
-  // Initialise StopMyBru ESP-NOW link (after WiFi is up)
-  smbComms.begin();
+  // A bare XIAO has no wake button. Keep its USB console reachable on the
+  // bench. Explicit auto-sleep preferences always take precedence.
+  bool defaultAutoSleep = false;
+#ifdef BOARD_TYPE_XIAO
+  defaultAutoSleep = scale.isHX711Connected() || oledDisplay.isConnected() || batteryMonitor.hasDivider();
+#endif
+  powerManager.loadAutoSleepSettings(defaultAutoSleep);
+  setupWiFi([]() {
+    smbComms.begin();
+    setupWebServer(scale, flowRate, bluetoothScale, oledDisplay, batteryMonitor, smbComms, powerManager);
+  }, []() {
+    stopWebServer();
+    smbComms.end();
+  });
+  powerManager.setBeforeSleepCallback([]() {
+    stopWiFi();
+    bluetoothScale.end();
+  });
 
   // Wire timer start/stop events to StopMyBru relay
   powerManager.setRelayOnCallback( [](){ smbComms.sendRelayOn();  });
   powerManager.setRelayOffCallback([](){ smbComms.sendRelayOff(); });
 
-  setupWebServer(scale, flowRate, bluetoothScale, oledDisplay, batteryMonitor, smbComms, powerManager);
-  
-  // CRITICAL: After full initialization, check if WiFi should be disabled
-  // This exactly replicates the tare button scenario: WiFi started, then disabled
-  Serial.println("=== POST-INITIALIZATION WiFi STATE CHECK ===");
-  if (!loadWiFiEnabledState()) {
-    Serial.println("WiFi should be disabled - applying clean shutdown like tare button");
-    Serial.println("(WiFi was initialized first, now disabling cleanly)");
-    
-    // Small delay to ensure all systems are stable (like tare button timing)
-    delay(100);
-    
-    // Now call disableWiFi() exactly like tare button does
-    disableWiFi();
-    
-    Serial.println("WiFi cleanly disabled - 0.05A power consumption expected");
-  } else {
-    Serial.println("WiFi should remain enabled - no action needed");
-  }
+  oledDisplay.showIPAddresses();
+  Serial.printf("Ready at %lu ms. WiFi mode: %d, CPU: %u MHz\n",
+                millis(), WiFi.getMode(), getCpuFrequencyMhz());
 }
 
 void loop() {
   static unsigned long lastWeightUpdate = 0;
-  static unsigned long lastWiFiCheck = 0;
   static unsigned long lastDisplayUpdate = 0;
   
   // Update weight at reduced frequency for power optimization
@@ -272,12 +145,6 @@ void loop() {
   }
   
   static unsigned long lastBLEUpdate = 0;
-  
-  // Check WiFi status every 30 seconds for debugging
-  if (millis() - lastWiFiCheck >= 30000) {
-    printWiFiStatus();
-    lastWiFiCheck = millis();
-  }
   
   // Maintain WiFi AP stability
   maintainWiFi();
@@ -295,10 +162,11 @@ void loop() {
   touchSensor.update();
   
   // Update power manager
-  powerManager.update();
+  powerManager.update(touchSensor.isPressed());
   
   // Update battery monitor
   batteryMonitor.update();
+  checkBattery();
   
   // Update display less frequently for power saving
   if (millis() - lastDisplayUpdate >= 100) { // Reduced display refresh rate to 10Hz

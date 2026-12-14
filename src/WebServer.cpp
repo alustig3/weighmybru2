@@ -53,43 +53,6 @@ void setCachedDecimals(int decimals) {
     }
 }
 
-void diagnoseEEPROMPerformance() {
-    Serial.println("=== EEPROM Performance Diagnostics ===");
-    
-    // Test WiFi preferences
-    unsigned long startTime = millis();
-    Preferences testPrefs;
-    if (testPrefs.begin("test", false)) {
-        testPrefs.putInt("testkey", 42);
-        int val = testPrefs.getInt("testkey", 0);
-        testPrefs.end();
-        Serial.printf("EEPROM test write/read took: %lu ms\n", millis() - startTime);
-    } else {
-        Serial.println("ERROR: Cannot open test preferences namespace");
-    }
-    
-    // Test existing namespaces
-    startTime = millis();
-    if (testPrefs.begin("wifi", true)) {
-        String ssid = testPrefs.getString("ssid", "");
-        testPrefs.end();
-        Serial.printf("WiFi namespace read took: %lu ms\n", millis() - startTime);
-    } else {
-        Serial.println("ERROR: Cannot open wifi preferences namespace");
-    }
-    
-    startTime = millis();
-    if (testPrefs.begin("display", true)) {
-        int decimals = testPrefs.getInt("decimals", 1);
-        testPrefs.end();
-        Serial.printf("Display namespace read took: %lu ms\n", millis() - startTime);
-    } else {
-        Serial.println("ERROR: Cannot open display preferences namespace");
-    }
-    
-    Serial.println("=== End Diagnostics ===");
-}
-
 AsyncWebServer server(80);
 
 /*
@@ -109,6 +72,12 @@ AsyncWebServer server(80);
  */
 
 void setupWebServer(Scale &scale, FlowRate &flowRate, BluetoothScale &bluetoothScale, Display &display, BatteryMonitor &battery, SmbComms &smb, PowerManager &powerManager) {
+  // The server keeps its routes across end()/begin() cycles.
+  static bool configured = false;
+  if (configured) {
+    server.begin();
+    return;
+  }
   if (!LittleFS.begin()) {
     Serial.println();
     Serial.println("=====================================");
@@ -128,9 +97,6 @@ void setupWebServer(Scale &scale, FlowRate &flowRate, BluetoothScale &bluetoothS
     Serial.println();
     return;
   }
-
-  // Run EEPROM diagnostics
-  diagnoseEEPROMPerformance();
 
   // Pre-cache settings to avoid delays on first page load
   Serial.println("Pre-caching settings for faster page loads...");
@@ -174,6 +140,7 @@ void setupWebServer(Scale &scale, FlowRate &flowRate, BluetoothScale &bluetoothS
     }
     
     // Add battery information
+    json += ",\"battery_available\":" + String(battery.hasDivider() ? "true" : "false");
     json += ",\"battery_voltage\":" + String(battery.getBatteryVoltage(), 2);
     json += ",\"battery_percentage\":" + String(battery.getBatteryPercentage());
     json += ",\"battery_status\":\"" + battery.getBatteryStatus() + "\"";
@@ -242,6 +209,10 @@ void setupWebServer(Scale &scale, FlowRate &flowRate, BluetoothScale &bluetoothS
 
   // Battery calibration endpoints (must be before general /api/battery route)
   server.on("/api/battery/calibrate", HTTP_POST, [&battery](AsyncWebServerRequest *request) {
+    if (!battery.hasDivider()) {
+      request->send(409, "application/json", "{\"status\":\"error\",\"message\":\"No battery divider detected\"}");
+      return;
+    }
     if (request->hasParam("actualVoltage", true)) {
       String value = request->getParam("actualVoltage", true)->value();
       float actualVoltage = value.toFloat();
@@ -265,6 +236,10 @@ void setupWebServer(Scale &scale, FlowRate &flowRate, BluetoothScale &bluetoothS
 
   // GET version for easy browser access
   server.on("/api/battery/calibrate", HTTP_GET, [&battery](AsyncWebServerRequest *request) {
+    if (!battery.hasDivider()) {
+      request->send(409, "application/json", "{\"status\":\"error\",\"message\":\"No battery divider detected\"}");
+      return;
+    }
     if (request->hasParam("voltage")) {
       String value = request->getParam("voltage")->value();
       float actualVoltage = value.toFloat();
@@ -300,7 +275,8 @@ void setupWebServer(Scale &scale, FlowRate &flowRate, BluetoothScale &bluetoothS
   // Battery monitoring endpoint (general status)
   server.on("/api/battery", HTTP_GET, [&battery](AsyncWebServerRequest *request) {
     String json = "{";
-    json += "\"voltage\":" + String(battery.getBatteryVoltage(), 3);
+    json += "\"available\":" + String(battery.hasDivider() ? "true" : "false");
+    json += ",\"voltage\":" + String(battery.getBatteryVoltage(), 3);
     json += ",\"percentage\":" + String(battery.getBatteryPercentage());
     json += ",\"status\":\"" + battery.getBatteryStatus() + "\"";
     json += ",\"segments\":" + String(battery.getBatterySegments());
@@ -799,20 +775,9 @@ void setupWebServer(Scale &scale, FlowRate &flowRate, BluetoothScale &bluetoothS
     request->send(LittleFS, "/webfonts/fa-regular-400.woff2", "font/woff2");
   });
 
-  // Only start the web server if WiFi is enabled
-  if (isWiFiEnabled()) {
-    server.begin();
-    Serial.println("Web server started - accessible via WiFi");
-  } else {
-    Serial.println("Web server NOT started - WiFi is disabled for battery saving");
-  }
-}
-
-void startWebServer() {
-  if (isWiFiEnabled()) {
-    server.begin();
-    Serial.println("Web server started");
-  }
+  configured = true;
+  server.begin();
+  Serial.println("Web server started");
 }
 
 void stopWebServer() {

@@ -1,5 +1,11 @@
 #include "PowerManager.h"
 #include "Display.h"
+#include "BoardConfig.h"
+#include <driver/rtc_io.h>
+
+// EXT0 is level-triggered. If the button is still held at shutdown,
+// wake once on release only to re-arm for a new press.
+static RTC_DATA_ATTR bool waitingForRelease = false;
 
 PowerManager::PowerManager(uint8_t sleepTouchPin, Display* display) 
     : sleepTouchPin(sleepTouchPin), displayPtr(display), sleepTouchThreshold(0),
@@ -7,28 +13,42 @@ PowerManager::PowerManager(uint8_t sleepTouchPin, Display* display)
       debounceDelay(200), sleepCountdownStart(0), sleepCountdownActive(false),
       longPressDetected(false), cancelledRecently(false), cancelTime(0),
       timerState(TimerState::STOPPED), lastTimerControlTime(0),
-      _autoSleepEnabled(false), _autoSleepTime(300), _autoSleepDrift(1.0f),
-      _autoSleepBaseline(0.0f), _autoSleepWindowStart(0), _autoSleepHasBaseline(false) {
+      _autoSleepEnabled(false), _autoSleepTime(300), _autoSleepDrift(1.0f) {
 }
 
 void PowerManager::begin() {
-    // Set up the pin as digital input with pull-down resistor for the digital touch sensor module
-    // This prevents false triggers when no touch sensor is connected
+    rtc_gpio_deinit((gpio_num_t)sleepTouchPin);
     pinMode(sleepTouchPin, INPUT_PULLDOWN);
-    
-    // Configure external wake-up on the touch pin
-    // Wake up when pin goes HIGH (touch sensor outputs HIGH when touched)
-    esp_sleep_enable_ext0_wakeup((gpio_num_t)sleepTouchPin, 1);
-    
-    Serial.println("Power Manager initialized. Sleep touch sensor on GPIO" + String(sleepTouchPin));
-    Serial.println("Using EXT0 wake-up (digital touch sensor) with pull-down resistor");
-    Serial.println("Device will wake up when touch sensor outputs HIGH");
+    if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) {
+        if (waitingForRelease) {
+            delay(30); // Debounce before re-arming. Keep the HX711 held off.
+            sleepUntilButtonChange();
+        }
+        ignoreWakePress = true;
+    }
 }
 
-void PowerManager::update() {
+void PowerManager::update(bool tarePressed) {
     bool currentSleepTouchState = isSleepTouchPressed();
+    if (ignoreWakePress) {
+        ignoreWakePress = currentSleepTouchState;
+        currentSleepTouchState = false;
+    }
     unsigned long currentTime = millis();
-    
+    if (activityPending.exchange(false) || tarePressed || currentSleepTouchState ||
+        (displayPtr && displayPtr->isTimerRunning())) {
+        idle.reset();
+    }
+    if (autoCountdown && (!_autoSleepEnabled || !idle.sleepDue(currentTime, _autoSleepTime))) {
+        sleepCountdownActive = false;
+        autoCountdown = false;
+        if (displayPtr) displayPtr->showSleepCancelledMessage();
+        // A press cancelling automatic sleep must not also start the timer.
+        if (currentSleepTouchState) ignoreWakePress = true;
+        currentSleepTouchState = false;
+    }
+    if (displayPtr) displayPtr->setIdleDimmed(!sleepCountdownActive && idle.dimDue(currentTime));
+
     // Clear recent cancellation flag after 1 second
     if (cancelledRecently && (currentTime - cancelTime) > 1000) {
         cancelledRecently = false;
@@ -101,35 +121,48 @@ void PowerManager::update() {
         }
     }
 
-    // Auto-sleep timer check
-    if (_autoSleepEnabled && _autoSleepHasBaseline && !sleepCountdownActive) {
-        if (currentTime - _autoSleepWindowStart >= (unsigned long)_autoSleepTime * 1000UL) {
-            Serial.println("Auto-sleep: idle timeout reached - initiating sleep countdown");
-            sleepCountdownActive  = true;
-            sleepCountdownStart   = currentTime;
-            _autoSleepHasBaseline = false; // Re-arm after wake
-        }
+    if (_autoSleepEnabled && !sleepCountdownActive && idle.sleepDue(currentTime, _autoSleepTime)) {
+        Serial.println("Auto-sleep: idle timeout reached");
+        autoCountdown = true;
+        handleSleepTouch();
     }
 }
 
-void PowerManager::enterDeepSleep() {
+void PowerManager::enterDeepSleep(bool showMessage) {
     Serial.println("Entering deep sleep mode...");
     
-    if (displayPtr != nullptr) {
-        displayPtr->clearMessageState(); // Clear countdown message state
-        displayPtr->showGoingToSleepMessage();
-        delay(2000);
-        displayPtr->clear();
+    if (displayPtr && displayPtr->isConnected()) {
+        if (showMessage) {
+            displayPtr->clearMessageState(); // Clear countdown message state
+            displayPtr->showGoingToSleepMessage();
+            delay(2000);
+        }
+        displayPtr->powerOff();   // Panel + charge pump off, not just blank pixels
     }
-    
-    // Print wake-up configuration for debugging
-    Serial.println("Wake-up configured for EXT0 on GPIO" + String(sleepTouchPin));
-    Serial.println("Will wake when pin goes HIGH");
-    
-    // Flush serial output
+
+    if (beforeSleep) beforeSleep();
+
+    // GPIO6 is RTC-capable on the S3. Hold only PD_SCK, leaving other
+    // digital pads free to power down. The bridge also shuts down if its
+    // excitation is supplied by the HX711 regulator.
+    const auto clock = (gpio_num_t)HX711_CLOCK_PIN;
+    ESP_ERROR_CHECK(rtc_gpio_init(clock));
+    ESP_ERROR_CHECK(rtc_gpio_set_direction(clock, RTC_GPIO_MODE_OUTPUT_ONLY));
+    ESP_ERROR_CHECK(rtc_gpio_set_level(clock, 1));
+    delayMicroseconds(100); // HX711 requires >60 us
+    ESP_ERROR_CHECK(rtc_gpio_hold_en(clock));
+    sleepUntilButtonChange();
+}
+
+void PowerManager::sleepUntilButtonChange() {
+    const auto pin = (gpio_num_t)sleepTouchPin;
+    waitingForRelease = digitalRead(sleepTouchPin) == HIGH;
+    ESP_ERROR_CHECK(rtc_gpio_pullup_dis(pin));
+    ESP_ERROR_CHECK(rtc_gpio_pulldown_en(pin));
+    ESP_ERROR_CHECK(esp_sleep_enable_ext0_wakeup(pin, waitingForRelease ? 0 : 1));
+    Serial.printf("Deep sleep: GPIO%d wake on %s\n", sleepTouchPin,
+                  waitingForRelease ? "release" : "press");
     Serial.flush();
-    
-    // Enter deep sleep - will wake up on external signal
     esp_deep_sleep_start();
 }
 
@@ -157,11 +190,10 @@ void PowerManager::setDisplay(Display* display) {
 }
 
 void PowerManager::handleSleepTouch() {
-    // Only called after long press detection
     sleepCountdownActive = true;
     sleepCountdownStart = millis();
-    Serial.println("Long press detected! Starting 3-second sleep countdown...");
     if (displayPtr != nullptr) {
+        displayPtr->setIdleDimmed(false);
         displayPtr->showSleepMessage();
     }
 }
@@ -221,26 +253,14 @@ void PowerManager::resetTimerState() {
 // ── Auto-sleep ────────────────────────────────────────────────────────────────
 
 void PowerManager::notifyWeight(float weight) {
-    if (!_autoSleepEnabled) return;
-
-    if (!_autoSleepHasBaseline) {
-        _autoSleepBaseline     = weight;
-        _autoSleepWindowStart  = millis();
-        _autoSleepHasBaseline  = true;
-        return;
-    }
-
-    // If weight has moved beyond the allowed drift, reset the idle window
-    if (fabsf(weight - _autoSleepBaseline) > _autoSleepDrift) {
-        _autoSleepBaseline    = weight;
-        _autoSleepWindowStart = millis();
-    }
+    idle.sample(millis(), weight, _autoSleepDrift);
 }
 
-void PowerManager::loadAutoSleepSettings() {
+void PowerManager::loadAutoSleepSettings(bool defaultEnabled) {
+    _autoSleepEnabled = defaultEnabled;
     Preferences prefs;
     if (prefs.begin("autosleep", true)) {
-        _autoSleepEnabled = prefs.getBool("enabled",     false);
+        _autoSleepEnabled = prefs.getBool("enabled",     defaultEnabled);
         _autoSleepTime    = prefs.getInt("timeToSleep",  300);
         _autoSleepDrift   = prefs.getFloat("driftIgnore", 1.0f);
         prefs.end();
@@ -250,6 +270,7 @@ void PowerManager::loadAutoSleepSettings() {
 }
 
 void PowerManager::saveAutoSleepSettings() {
+    notifyActivity();
     Preferences prefs;
     if (prefs.begin("autosleep", false)) {
         prefs.putBool("enabled",     _autoSleepEnabled);

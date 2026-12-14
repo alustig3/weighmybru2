@@ -41,6 +41,12 @@ void SmbComms::begin() {
 }
 
 // ============================================================
+void SmbComms::end() {
+    esp_now_deinit();
+    _peerRegistered = false;
+    _state = SmbPairingState::IDLE;
+}
+
 void SmbComms::update() {
     if (_state != SmbPairingState::BROADCASTING) return;
 

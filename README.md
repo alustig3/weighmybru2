@@ -36,6 +36,26 @@ The documentation, build video guide, flashing software etc. can be found on the
 - Different modes for to cater for espresso and pour-overs
 
 
+## XIAO ESP32S3 battery operation
+
+The `esp32s3-xiao` build starts weighing and advertising over Bluetooth with Wi-Fi off by default. Existing Wi-Fi and auto-sleep preferences take precedence.
+
+- **Wi-Fi** — After startup, hold Tare (D3 / GPIO4) for 5 seconds to toggle Wi-Fi. Holding it during boot clears credentials. With no saved network, join `WeighMyBru-AP` and open `http://192.168.4.1`. Wi-Fi and StopMyBru use the same radio. Turning on Wi-Fi lasts until sleep, reset, or another long press. If older firmware saved Wi-Fi as on, turn it off once to use this behavior.
+- **Display** — The OLED dims after 30 seconds. A 0.2 g change, a button press, or starting the brew timer restores normal contrast.
+- **Sleep** — Hold Timer (D2 / GPIO3) for 1 second to start the countdown. Tap it again to cancel. Tap once to wake. The wake input is active high. A held button must be released before a new press can wake the scale.
+- **Auto Sleep** — Defaults to 5 minutes with a 1 g drift allowance when an HX711, OLED, or battery divider is detected. A bare USB board stays awake by default. Change these settings on the web settings page. A running brew timer keeps the scale awake. Significant weight changes or using the controls during an automatic countdown cancel it.
+- **Battery** — The voltage input expects a 1:1 divider on D8 / GPIO7. Without one the firmware skips battery shutdown. With one, it checks for a reading below 3.2 V before radio startup and for five consecutive low filtered readings during operation. Verify the voltage on the calibration page against a meter.
+
+### Checking power on an assembled scale
+
+Measure current at the battery with USB disconnected. Record the current with the screen active, after dimming, with Wi-Fi enabled, and in deep sleep. Check GPIO6 (D5) is high during sleep. Measure the voltage between E+ and E− on the HX711 module. If excitation stays on, check whether the bridge is wired to a permanent supply. After wake, verify tare and a known weight, then confirm the Bluetooth client reconnects.
+
+Run the idle timing tests from the repository root with a host C++ compiler.
+
+```sh
+c++ -std=c++11 -Iinclude test/idle_tracker/test_main.cpp -o /tmp/bru-idle-test && /tmp/bru-idle-test
+```
+
 ## GaggiMate
 
 GaggiMate now fully supports WeighMyBru scale.
