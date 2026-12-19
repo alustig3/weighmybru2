@@ -63,11 +63,19 @@ For a double-tap, press A again within 350 ms of the first release. For a single
 The `esp32s3-xiao` build starts weighing and advertising over Bluetooth with Wi-Fi off by default. Existing Wi-Fi and auto-sleep preferences take precedence.
 
 - **[Tactile switches](docs/xiao-wiring.svg)** — Connect normally open momentary switches from D2 (left, Tare) to GND and D3 (right, Timer / Sleep) to GND. Both inputs use internal pull-ups and read LOW when pressed. Leave 3V3 off the switches.
-- **Automatic timer** — The timer starts when the weight rises above 2 g. To time a pour, put the empty cup on the scale, tap Tare, and wait for zero. Tap Timer to pause and again to reset. Resetting with weight still on the scale waits for a new crossing above 2 g. Automatic starts do not switch on the StopMyBru relay.
+- **Automatic timer** — The timer starts when weight rises above the start weight (default 2 g). Set it under **Automatic timer** in the configurator from 0.1 to 1000 g in 0.1 g steps. To time a pour, put the empty cup on the scale, tap Tare, and wait for zero. Tap Timer to pause and again to reset. Resetting with weight still on the scale waits for a new crossing above the selected weight. Automatic starts do not switch on the StopMyBru relay.
 - **Wi-Fi** — Use the [Status screen](#scale-buttons-by-screen) to turn on Wi-Fi. With no saved network, join `WeighMyBru-AP` and open `http://192.168.4.1`. Wi-Fi and StopMyBru use the same radio. Turning on Wi-Fi lasts until sleep, reset, or you toggle it off. If older firmware saved Wi-Fi as on, turn it off once to use this behavior.
 - **Display** — The OLED dims after 30 seconds. A 0.2 g change, a button press, or starting the brew timer restores normal contrast.
 - **Auto Sleep** — Defaults to 5 minutes with a 1 g drift allowance when an HX711, OLED, or battery divider is detected. A bare USB board stays awake by default. Change these settings on the web settings page. A running brew timer keeps the scale awake. Significant weight changes or using the controls during an automatic countdown cancel it.
 - **Battery** — The voltage input expects a 1:1 divider on D8 / GPIO7. Without one the firmware skips battery shutdown. With one, it checks for a reading below 3.2 V before radio startup and for five consecutive low filtered readings during operation. Verify the voltage on the calibration page against a meter.
+
+### XIAO USB configurator
+
+Open [the configurator](website/configurator.html) as a local file in desktop Chrome. The page has no external dependencies and runs without a web server. Use the matching XIAO firmware. No filesystem upload is needed for this page.
+
+- **USB** — Wake the scale, close any serial monitor, select **Connect USB**, and choose the ESP32 USB JTAG/serial device. Disconnect when finished so the live readings stop keeping the scale awake.
+- **Live plot** — The graph opens when you connect. Select the last 15, 30, 60, or 120 seconds. Pause freezes only the graph. Resume returns to the latest readings. Clear removes the plotted history without taring the scale. The Hz indicator measures incoming readings. The scale sends each fresh HX711 reading over USB with a timestamp. Faster polling is active only during streaming.
+- Use USB for live weight and voltage, tare, calibration, timer start weight, auto-sleep, filtering, and Wi-Fi credentials. Bluetooth remains available for coffee apps.
 
 ### XIAO setup over USB
 

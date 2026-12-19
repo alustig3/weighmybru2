@@ -1,0 +1,829 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WeighMyBru</title>
+<style>
+:root{--ink:#20201e;--paper:#f5f4f0;--rule:#d5d4cd;--muted:#66665f;--signal:#ff662a;--mono:"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.45 "Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased}
+button,select,input{font:inherit;color:inherit}
+button,select{cursor:pointer}
+button{display:inline-flex;align-items:center;justify-content:center;gap:9px;border:0;background:transparent;font-weight:550;padding:0;transition:background .12s,color .12s}
+button:disabled,select:disabled{cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #e96a34;outline-offset:3px}
+svg.icon{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+h1,h2,p{margin:0}
+main{width:min(1100px,92%);margin:auto;padding-bottom:50px}
+header,.brand,.status,.row,.tools,.actions,.readout,.battery,.field,.plotbar,.panelhead{display:flex;align-items:center}
+header,.row,.field,.plotbar,.panelhead{justify-content:space-between}
+header{height:83px}
+.brand{font-size:24px;font-weight:750;letter-spacing:-1.4px;line-height:1;gap:11px}
+.brand .label{margin-left:9px;border-left:1px solid #c8c7c2;padding:4px 0 4px 20px}
+.label,#state,#rate,#range,.chip,#factor,.field em,footer,.groupname{font:500 11px/1.4 var(--mono);letter-spacing:.08em;text-transform:uppercase}
+.label,.groupname,footer{color:var(--muted)}
+.status{gap:17px}
+#state{display:flex;align-items:center;gap:9px;letter-spacing:.05em}
+#state:before{content:"";width:8px;height:8px;background:#98978f;border-radius:50%}
+[data-online] #state:before{background:#258551;box-shadow:0 0 0 3px #25855118}
+#disconnect{font-size:13px;border:1px solid #bdbdb5;padding:7px 12px;border-radius:5px}
+#disconnect:hover{background:#e5e3dc}
+.screen{color:#fafaf6;background:#191a19;border:1px solid #101110;box-shadow:inset 0 1px #ffffff15,0 3px 4px #25251812;border-radius:13px;overflow:hidden}
+#connect{min-height:282px;display:flex;align-items:center;position:relative;isolation:isolate}
+.intro{padding:34px 0 34px 4.3%;width:49%;z-index:1}
+h1{font-size:clamp(32px,3.7vw,46px);line-height:1.06;letter-spacing:-.054em;font-weight:550}
+.intro p{max-width:360px;font-size:15px;color:#c1c2bd;margin:13px 0 24px;line-height:1.5}
+.hero{position:absolute;right:0;top:0;bottom:0;width:55%;background:radial-gradient(ellipse at 54% 40%,#393a37a6,transparent 70%),radial-gradient(#ffffff20 .85px,transparent 1px) 50% 50%/15px 15px;mask-image:linear-gradient(to right,transparent,#000 15%)}
+.hero svg{width:100%;height:100%;display:block}
+.primary,.save{border-radius:6px;font-size:14px;padding:11px 18px;line-height:20px}
+.primary{background:var(--signal);color:#180e09;box-shadow:inset 0 1px #ffffff42,0 2px 3px #0002;font-weight:650}
+.primary:hover:enabled{background:#ff814b}
+.primary:active:enabled{transform:translateY(1px)}
+#connected{display:grid;grid-template-columns:32% minmax(0,1fr);min-height:285px}
+.instrument{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;padding:28px clamp(18px,3vw,38px);border-right:1px solid #ffffff20;background:linear-gradient(120deg,#252624,#191a19)}
+.screen .label,#rate,#range{color:#b8bab2}
+.readout{width:100%;gap:9px;align-items:baseline;white-space:nowrap;margin:8px 0 6px;color:#ff8147;font-size:23px}
+#weight{font:500 clamp(45px,5.6vw,70px)/1.1 var(--mono);letter-spacing:-.09em;font-variant-numeric:tabular-nums}
+#weight.compact{font-size:clamp(32px,4vw,49px)}
+.battery{color:#d4d5cf;gap:7px;font:12px var(--mono);margin-bottom:23px}
+#tare{min-width:130px}
+#hint:not(:empty){font-size:13px;color:#fbd0b1;margin:0 0 12px}
+#plot{min-width:0;padding:20px 24px 14px}
+.plotbar,.tools,.actions{gap:8px;flex-wrap:wrap}
+.plotbar>div{display:flex;align-items:center;gap:12px}
+#rate{color:#ff8a50;font-size:12px;letter-spacing:0;text-transform:none}
+#range{display:block;min-height:16px;letter-spacing:0;text-transform:none}
+#trace{display:block;width:100%;height:218px;font:11px var(--mono);margin:3px 0}
+.tools button,.tools select{border-radius:4px;background:#272826;border:1px solid #484945;height:30px;padding:0 10px;font-size:12px;color:#ecece7}
+.tools select{color-scheme:dark}
+.tools button:hover,.tools select:hover{background:#3c3d3a}
+#notice{display:block;font-size:14px;line-height:1.4;margin:12px 0 0;padding:10px 14px;border-left:3px solid #478464;background:#e5ebe4}
+#notice:empty{display:none}
+#notice.bad{color:#8f2712;background:#fce7de;border-color:#c23b15}
+.workspace{display:grid;grid-template-columns:23% minmax(0,1fr);margin:36px 0 26px}
+aside{border-right:1px solid var(--rule);padding-right:clamp(15px,2.1vw,29px)}
+.groupname{display:block;margin:4px 0 16px 12px;font-weight:600;letter-spacing:.12em}
+#tabs{display:grid;gap:4px}
+#tabs button{justify-content:flex-start;gap:13px;position:relative;min-height:46px;border-radius:6px;font-size:15px;font-weight:500;padding:10px 12px;color:#55554f;text-align:left}
+#tabs button:hover{background:#ebeae5}
+#tabs button[aria-selected=true]{background:#e5e4de;color:#171814;font-weight:600}
+#tabs button[aria-selected=true] svg{color:#da4810}
+#tabs button.dirty:after{content:"";margin-left:auto;width:6px;height:6px;background:#ed571b;border-radius:50%}
+.panes{padding-left:clamp(22px,4.3vw,58px);min-width:0}
+.panelhead{margin-bottom:4px;gap:10px}
+h2{font-weight:600;font-size:24px;letter-spacing:-.04em;line-height:1.25}
+form+form{border-top:1px solid #c8c7c0;margin-top:24px;padding-top:24px}
+.field{min-height:70px;padding:12px 0;gap:20px}
+.field+.field{border-top:1px solid #deddd7}
+.field label,.field strong{font-size:15px;font-weight:550;display:block}
+.field p,.description{color:var(--muted);font-size:13px;margin-top:3px;line-height:1.45}
+.description{max-width:570px;margin:9px 0 8px;font-size:14px}
+.actions{justify-content:flex-end;margin-top:7px;gap:14px}
+.panelhead .actions{margin:0;gap:6px}
+.panelhead .save{padding:6px 12px}
+.panelhead .save:enabled{background:var(--signal);color:#211609}
+.panelhead .save:enabled:hover{background:#ff824d}
+.save{background:var(--ink);color:white;font-size:13px;padding:8px 15px}
+.save:enabled:hover{background:#444540}
+.save:disabled{background:#e2e1dc;color:#777870}
+.reset{font-size:13px;color:#68675f;padding:6px}
+.reset:hover{color:#111}
+.control{display:flex;align-items:center;flex:none;border:1px solid #bdbeb7;border-radius:6px;background:#fff;height:38px;overflow:hidden}
+.control:focus-within{outline:2px solid #e96a34;outline-offset:1px}
+.control input{width:75px;border:none;padding:0 5px 0 6px;outline:0;text-align:right;font:15px var(--mono);background:transparent;appearance:textfield}
+.control input::-webkit-inner-spin-button,.control input::-webkit-outer-spin-button{appearance:none;margin:0}
+.control em{margin-right:10px;color:var(--muted);min-width:14px;text-transform:none;letter-spacing:0;font-size:12px}
+.control button{width:35px;height:100%;font:20px/1 Arial}
+.control button:first-child{border-right:1px solid var(--rule)}
+.control button:last-child{border-left:1px solid var(--rule)}
+.control button:hover:enabled{background:#efeee9}
+.control:has(:disabled){background:#efeee9;border-color:#d4d3cc}
+.control button:disabled{color:#a5a59c}
+input:disabled{color:#62635d;opacity:1}
+input::placeholder{color:#94948b}
+#sleep{appearance:none;position:relative;width:42px;height:24px;background:#a7a8a0;border-radius:20px;margin:0;flex:none;cursor:pointer}
+#sleep:checked{background:#e9551d}
+#sleep:after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;background:#fff;border-radius:50%;box-shadow:0 1px 3px #0003;transition:transform .15s}
+#sleep:checked:after{transform:translateX(18px)}
+#sleep:disabled{opacity:.55;cursor:default}
+#factor,.chip{letter-spacing:0;text-transform:none;color:var(--muted);font-size:12px}
+.networkInput{width:min(56%,320px);padding:9px 11px;border:1px solid #bdbeb7;border-radius:5px}
+.networkInput:disabled{background:#efeee9;border-color:#d4d3cc}
+#toggle{margin-right:auto;border:1px solid #c2c2b9;color:var(--ink);background:none}
+#toggle:disabled{color:#85857b}
+footer{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;border-top:1px solid var(--rule);padding-top:16px;letter-spacing:.04em}
+@media(max-width:880px){
+.workspace{grid-template-columns:1fr;margin-top:22px}
+aside{border:0;border-bottom:1px solid var(--rule);padding:0 0 13px;margin-bottom:24px}
+.groupname{display:none}#tabs{grid-template-columns:repeat(4,1fr)}
+#tabs button{justify-content:center;font-size:14px;gap:8px;padding:7px}
+.panes{padding:0 5px}#plot{padding:16px}
+#connected{grid-template-columns:35% minmax(0,1fr)}
+}
+@media(max-width:680px){
+main{width:calc(100% - 28px)}header{height:68px}.brand{font-size:20px;gap:7px}.brand .label{display:none}
+.brand svg{width:30px}#state{font-size:10px;letter-spacing:0}.status{gap:9px}
+#disconnect{padding:5px 8px;font-size:12px}[data-online] #state{font-size:0;gap:0}
+#connect{display:flex;flex-direction:column-reverse}
+.hero{width:100%;height:190px;position:static;mask-image:none}
+.intro{padding:4px 22px 24px;width:100%}.intro p{font-size:14px;margin:10px 0 16px}
+#usb{width:100%}#connected{grid-template-columns:1fr}
+.instrument{border-right:none;border-bottom:1px solid #ffffff20;padding:19px;position:relative}
+#tare{position:absolute;right:16px;top:18px;min-width:auto;padding:8px 12px}
+#weight{font-size:54px}#weight.compact{font-size:39px}.battery{margin:0}
+.plotbar>div>.label{display:none}#plot{padding:14px 12px}.tools{gap:5px}.tools button,.tools select{padding:0 7px}
+#tabs button{flex-direction:column;gap:5px;font-size:12px;white-space:nowrap;padding:9px 2px}
+#tabs button.dirty:after{position:absolute;top:6px;right:6px}
+.panes{padding:0 2px}.field{gap:6px;flex-wrap:wrap;padding:16px 0}.field>div:first-child{flex:1 1 180px}
+.field p{max-width:370px}.field:has(.control)>div:first-child{flex-basis:210px}
+.control{margin-top:4px}.panelhead .actions{gap:3px}
+.panelhead .save{padding:6px 10px}
+.networkInput{width:100%}h2{font-size:22px}.panelhead{flex-wrap:wrap}
+}
+@media(max-width:435px){
+.field:has(.control)>div:first-child{flex-basis:100%}
+.field:has(.control) .control{width:100%}
+.control input{flex:1;text-align:center;padding-left:23px;min-width:0}
+.control button{width:44px}
+#tare{top:12px;padding:6px 10px}
+.readout{margin-top:18px}
+h2{font-size:20px}
+}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="i-usb" viewBox="0 0 24 24"><path d="M12 18V3m-3 3 3-3 3 3m-3 10-6-5V9m6 4 6-4V7"/><circle cx="12" cy="20" r="2"/><circle cx="6" cy="8" r="1.4"/><rect x="16.5" y="4" width="3" height="3"/></symbol>
+<symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="8"/><path d="M10 2h4m-2 0v4m0 8 3-4m3-2 2-2"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 7h5m4 0h9M3 17h10m4 0h4"/><circle cx="10" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></symbol>
+<symbol id="i-weight" viewBox="0 0 24 24"><circle cx="12" cy="5" r="3"/><path d="M6 8h12l3 13H3zM12 12v5m-2-5h4"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8q10-9 20 0M5 12q7-6.5 14 0m-11 4q4-4 8 0"/><circle cx="12" cy="19" r="1" fill="currentColor"/></symbol>
+<symbol id="i-battery" viewBox="0 0 24 24"><rect x="1" y="6" width="19" height="12" rx="2"/><path d="M23 10v4M5 10v4m4-4v4m4-4v4"/></symbol>
+<symbol id="i-tare" viewBox="0 0 24 24"><path d="M3 7v10m18-10v10M1 12h6m-2-2 2 2-2 2m18-2h-6m2-2-2 2 2 2"/><ellipse cx="12" cy="12" rx="2.5" ry="4"/></symbol>
+</defs>
+</svg>
+<main>
+<header>
+<div class="brand"><svg width="37" height="34" viewBox="0 0 37 34" aria-hidden="true"><path d="M1 23 18.5 32 36 23M1 17 18.5 26 36 17" stroke="#242522" stroke-width="3.2" fill="none"/><path d="M0 10 18.5 1 37 10 18.5 19Z" fill="#f25c21"/><ellipse cx="18.5" cy="10" rx="6.5" ry="3.5" transform="rotate(-18 18.5 10)" fill="#f5f4f0"/><path d="M12 12q5-4 7-2t6-2" stroke="#f25c21" stroke-width="1.4" fill="none"/></svg><span>WeighMyBru</span><span class="label">Scale settings</span></div>
+<div class="status"><span id="state">Disconnected</span><button id="disconnect" hidden>Disconnect</button></div>
+</header>
+<section class="screen" aria-label="Scale monitor">
+<div id="connect">
+<div class="intro">
+<h1>Connect your scale</h1>
+<p>Wake the scale and plug it in with a USB data cable. Choose the ESP32 device when Chrome asks.</p>
+<button id="usb" class="primary"><svg class="icon"><use href="#i-usb"/></svg>Connect USB</button>
+</div>
+<div class="hero" aria-hidden="true">
+<svg viewBox="0 0 580 290" xmlns="http://www.w3.org/2000/svg">
+<!-- Lid coordinates in mm from bru-scale/top_cut.svg. Each depth step projects vertically. -->
+<defs>
+  <!-- Gradients across the projected width, shared by the case and lid. -->
+  <linearGradient id="shell" gradientUnits="userSpaceOnUse" x1="0" y1="68" x2="96" y2="29.6">
+    <stop stop-color="#9f3906"/><stop offset=".04" stop-color="#ff9e32"/><stop offset=".1" stop-color="#f57b10"/>
+    <stop offset=".69" stop-color="#dc5c05"/><stop offset=".735" stop-color="#ee7009"/><stop offset=".78" stop-color="#aa4002"/><stop offset="1" stop-color="#75300a"/>
+  </linearGradient>
+  <linearGradient id="rim" x2=".35" y2="1"><stop stop-color="#ffb239"/><stop offset=".55" stop-color="#f58406"/><stop offset="1" stop-color="#ffac30"/></linearGradient>
+  <linearGradient id="well" x2=".08" y2="1"><stop stop-color="#561c02"/><stop offset=".16" stop-color="#9e4105"/><stop offset="1" stop-color="#dc6b06"/></linearGradient>
+  <linearGradient id="pouch" x2=".04" y2="1">
+    <stop stop-color="#393126"/><stop offset=".08" stop-color="#867b6c"/><stop offset=".26" stop-color="#bab6ae"/><stop offset=".68" stop-color="#d9d7ca"/><stop offset=".84" stop-color="#fffdf0"/><stop offset=".95" stop-color="#a49d8d"/><stop offset="1" stop-color="#595040"/>
+  </linearGradient>
+  <linearGradient id="edge" href="#shell">
+    <stop stop-color="#fff"/><stop offset=".06" stop-color="#ffdfac"/><stop offset=".26" stop-color="#745942"/><stop offset=".38" stop-color="#b3e0ff"/><stop offset=".47" stop-color="#735646"/><stop offset=".7" stop-color="#fff2cf"/><stop offset=".78" stop-color="#77624d"/><stop offset="1" stop-color="#fff"/>
+  </linearGradient>
+  <linearGradient id="plunger"><stop stop-color="#050403"/><stop offset=".5" stop-color="#34312c"/><stop offset="1" stop-color="#050403"/></linearGradient>
+  <linearGradient id="foil" x2=".16" y2="1"><stop stop-color="#655e53"/><stop offset=".06" stop-color="#bbb6ab"/><stop offset=".28" stop-color="#fffef2"/><stop offset=".63" stop-color="#cecac2"/><stop offset=".9" stop-color="#aaa59e"/><stop offset=".97" stop-color="#f9f7ef"/><stop offset="1" stop-color="#81766d"/></linearGradient>
+  <linearGradient id="steel"><stop stop-color="#5b5956"/><stop offset=".23" stop-color="#e7e3d8"/><stop offset=".45" stop-color="#a39d95"/><stop offset=".8" stop-color="#fffef7"/><stop offset="1" stop-color="#736c64"/></linearGradient>
+  <linearGradient id="acrylic" x1="0" y1=".3" x2="1" y2=".05">
+    <stop stop-color="#bfe9ff" stop-opacity=".04"/><stop offset=".19" stop-color="white" stop-opacity=".22"/><stop offset=".19" stop-color="white" stop-opacity=".04"/><stop offset=".23" stop-color="white" stop-opacity=".05"/><stop offset=".23" stop-color="white" stop-opacity=".16"/><stop offset=".25" stop-color="white" stop-opacity=".16"/><stop offset=".25" stop-color="white" stop-opacity="0"/><stop offset=".7" stop-color="#ceeaff" stop-opacity=".04"/><stop offset=".7" stop-color="white" stop-opacity=".18"/><stop offset="1" stop-color="white" stop-opacity="0"/>
+  </linearGradient>
+  <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.8"/></filter>
+  <filter id="lit"><feGaussianBlur stdDeviation=".55"/></filter>
+  <rect id="outline" width="86" height="68" rx="5"/>
+  <path id="cavity" d="M10 2.5H76Q78 2.5 78 4.5V6Q78 7 79 7H82Q83.5 7 83.5 9V59Q83.5 61 82 61H80Q78 61 78 63V64Q78 66 76 66H10Q8 66 8 64V63Q8 61 6 61H4Q2.5 61 2.5 59V9Q2.5 7 4 7H6Q8 7 8 5V4.5Q8 2.5 10 2.5Z"/>
+  <clipPath id="inside"><use href="#cavity" transform="translate(1.2 3)"/></clipPath>
+  <filter id="contact" x="-30%" y="-60%" width="170%" height="230%"><feDropShadow dx="1.5" dy="2.6" stdDeviation="1.1" flood-color="#2a0d00" flood-opacity=".8"/></filter>
+  <path id="pad" d="M42.8 32.5V43Q42.8 48 37.4 48C31 48 27 43.6 27 37.7S32 27.5 37.4 27.5Q42.8 27.5 42.8 32.5Z"/>
+  <path id="beam" d="M34 34.6H74Q76 34.6 76 32.6V31.7H83V43.7H76V43Q76 40.8 74 40.8H34Z"/>
+  <g id="pin"><rect width="1.6" height="1.75" rx=".35" fill="#e79c39"/><circle cx=".8" cy=".87" r=".65" fill="url(#steel)"/></g>
+  <g id="pins"><use href="#pin"/><use href="#pin" y="2.54"/><use href="#pin" y="5.08"/><use href="#pin" y="7.62"/><use href="#pin" y="10.16"/><use href="#pin" y="12.7"/><use href="#pin" y="15.24"/></g>
+  <g id="bolt"><circle cy=".4" r="2.83" fill="#753308"/><circle r="2.72" fill="url(#steel)" stroke="#fff1c9" stroke-width=".15"/><circle r="2.13" fill="url(#foil)"/><path d="M-1.5 0h3M0-1.5v3" stroke="#302921" stroke-width=".9" transform="rotate(27)"/></g>
+  <g id="cap"><circle cy=".45" r="2.74" fill="#524b41"/><circle r="2.62" fill="#101011" stroke="#5c5853" stroke-width=".3"/><path d="M-1.35 0l.68-1.18H.67L1.35 0 .67 1.18H-.67Z" fill="#030303" stroke="#494746" stroke-width=".25"/></g>
+  <g id="switch">
+    <circle r="2.12" fill="#271907" stroke="#ffefd4" stroke-width=".35"/>
+    <path d="M-1.45 .6L-3.05-3.4 0-4.6 1.5-.6Q1.6 1.7-.6 1.45Z" fill="url(#plunger)"/>
+    <circle cx="-1.6" cy="-4" r="1.62" fill="#191815" stroke="#534d43" stroke-width=".18"/>
+  </g>
+</defs>
+<!-- A shift of (.4, 1) along the depth axis projects straight down. -->
+<g transform="matrix(3.9 .79 -1.56 2.31 192 9)">
+  <use href="#outline" transform="translate(8 18)" filter="url(#soft)" opacity=".8"/>
+  <use href="#outline" transform="translate(6 15)" fill="#682703"/>
+  <g fill="url(#shell)">
+    <use href="#outline" transform="translate(5.6 14)"/>
+    <path d="M1.56 67.86l4.4 11L91.24 17.14l-4.4-11Z"/>
+    <use href="#outline" transform="translate(1.2 3)"/>
+  </g>
+  <use href="#outline" transform="translate(1.2 3)" fill="url(#rim)" stroke="#ffbd62" stroke-width=".28"/>
+  <use href="#cavity" transform="translate(1.2 3)" fill="url(#well)" stroke="#ee810d" stroke-width=".45"/>
+  <g clip-path="url(#inside)">
+    <use href="#cavity" transform="translate(5.4 13.5)" fill="#e37a0a" filter="url(#soft)"/>
+    <use href="#cavity" transform="translate(5.4 13.5)" fill="url(#rim)" opacity=".4"/>
+    <g font-family="system-ui,sans-serif" font-size="3.2" text-anchor="end" fill="#ffdb9e" opacity=".8">
+      <text x="82" y="51.85">JudyBru Scale</text><text x="82" y="56.4">Dec 2026</text>
+    </g>
+  <g transform="translate(1.8 4.5)" filter="url(#contact)">
+  <!-- Controller, power switch and HX711 -->
+  <rect x="11" y="6" width="19" height="22" rx="2" fill="#452311"/>
+  <rect x="9" y="4" width="18" height="21" rx="1.3" fill="#16191a"/>
+  <use href="#pins" x="9" y="7"/><use href="#pins" x="25.4" y="7"/>
+  <rect x="12" y="11" width="12" height="11" rx=".8" fill="url(#foil)" stroke="#5b5451" stroke-width=".4"/>
+  <text x="13" y="15" font-size="2.25" font-family="sans-serif" font-weight="bold" fill="#434343">Seeed</text>
+  <text x="13" y="18" font-size="1.65" font-family="monospace" fill="#343434">XIAO S3</text>
+  <rect x="13.5" y="2" width="9" height="7.6" rx="1" fill="url(#steel)" stroke="#49433b" stroke-width=".3"/>
+  <path d="M15 4h6M15 5.5h1m4 0h1" stroke="#59534a" stroke-width=".65"/>
+  <rect x="29" y="7" width="8" height="15" rx="1.2" fill="#191816"/><rect x="31" y="2" width="3.5" height="8" rx="1" fill="url(#steel)"/>
+  <rect x="30" y="10" width="6" height="8" rx=".6" fill="#373733"/>
+  <rect x="10" y="28" width="16" height="35" rx="1" fill="#10211d"/>
+  <rect x="9" y="27" width="16" height="35" rx="1" fill="#05453c" stroke="#72958a" stroke-width=".25"/>
+  <path d="M10 32h8v6h6M10 34h6v8h8M10 49h7v-4h7M10 51h10v6" stroke="#43947e" fill="none" stroke-width=".38"/>
+  <use href="#pins" x="10" y="35"/><use href="#pins" x="22.5" y="35"/>
+  <path d="M12 35h10v13H12Z" fill="url(#steel)" stroke="#0f362f" stroke-dasharray="1 1" stroke-width="2"/>
+  <rect x="13.5" y="34" width="7" height="15" rx=".65" fill="#12181a"/>
+  <text transform="translate(18 46) rotate(-90)" font-family="monospace" font-size="2.2" fill="#acaba1">HX711</text>
+  </g>
+  <!-- The folded foil seam sits below the rounded face of the pouch. -->
+  <g filter="url(#contact)">
+    <path d="M38 10L81 9Q84 9 84 12V30L39 31Z" fill="#683007"/>
+    <path d="M36 8L79 8Q83 8 83 12V28L37 29Z" fill="#a95401"/>
+    <path d="M38 9l3 3-2 3 2 4-3 3 3 5M43 9v19" stroke="#f3ab19" stroke-width="1.3" fill="none"/>
+    <path d="M43 8.5Q60 7.3 80 8.5Q83 8.8 83 12V27Q82 29 79 29H43Z" fill="url(#pouch)" stroke="#584835" stroke-width=".35"/>
+    <path d="M44 10V27M81 10Q82 11 82 26" fill="none" stroke="#fff" stroke-opacity=".46" stroke-width=".45"/>
+    <g font-family="monospace" font-size="2.35" fill="#504b42"><text x="53" y="17">− PL 752248</text><text x="53" y="21">+ 3.7V 800mAh</text></g>
+  </g>
+  <!-- Narrow load cell, with its exposed side below the strain gauge. -->
+  <g filter="url(#contact)">
+    <path d="M38 39H77V36H85V49H78L76 44.7H39Z" fill="#704323"/>
+    <use href="#beam" transform="translate(1.6 4)" fill="#826e54"/>
+    <path d="M76 43.7h7l1.6 4h-7Z" fill="#baa387"/>
+    <ellipse cx="48" cy="42.7" rx="2.3" ry="1.65" fill="#39291f"/><ellipse cx="69" cy="42.7" rx="2.3" ry="1.65" fill="#39291f"/>
+    <use href="#beam" fill="url(#foil)"/>
+    <path d="M41 34.65Q55 34.2 70 34.65Q73 34.8 73 40.75H41Z" fill="#eeeadd"/>
+    <path d="M47 36q14-.6 22 .1" fill="none" stroke="white" stroke-width=".5"/>
+    <use href="#cap" x="79.5" y="34.8"/><use href="#cap" x="79.5" y="40.6"/>
+  </g>
+  <g transform="translate(1.8 4.5)">
+  <g fill="none" stroke-linecap="round">
+    <path d="M39 11C31 29 33 21 26 20S5 21 12 30 31 24 27 42 19 52 13 55M10 39Q23 32 25 25T15 20Q10 15 10 12" stroke="#1d1410" stroke-width=".93"/>
+    <path d="M39 16Q38 24 28 23T11 14Q5 25 17 28T25 39Q26 47 42 53M10 16C9 30 29 21 23 37S15 45 12 56M26 11Q17 11 20 24T33 51" stroke="#7b1c0b" stroke-width=".9"/>
+    <path d="M39 16Q38 24 28 23T11 14Q5 25 17 28T25 39Q26 47 42 53M10 16C9 30 29 21 23 37S15 45 12 56M26 11Q17 11 20 24T33 51" stroke="#ff906b" stroke-width=".24"/>
+    <path d="M12 54C14 37 36 58 23 30S26 16 26 14M12 52Q12 43 23 42" stroke="#e9cfb1" stroke-width=".42"/>
+  </g>
+  </g>
+  <g filter="url(#contact)">
+    <use href="#pad" transform="translate(1.2 3)" fill="#923803"/>
+    <use href="#pad" fill="url(#rim)" stroke="#ffc459" stroke-width=".2"/>
+    <rect x="33.9" y="31.7" width="8" height="14" rx="4" fill="#b65102"/>
+    <rect x="33.5" y="30.7" width="8" height="14" rx="4" fill="#f8940b" stroke="#ffd687" stroke-width=".32"/>
+  </g>
+  <use href="#bolt" x="37.5" y="34.7"/><use href="#bolt" x="37.5" y="40.7"/>
+  <!-- OLED and tactile switch bodies recessed under the cover -->
+  <g transform="translate(1.1 2.75)" filter="url(#contact)">
+    <rect x="14" y="51" width="47" height="14" rx=".8" fill="#10171f" stroke="#524c43" stroke-width=".45"/>
+    <use href="#pins" transform="translate(58 52) scale(1 .71)"/>
+    <rect x="20" y="51.5" width="36" height="13" rx=".5" fill="#030914" stroke="#435060" stroke-width=".35"/>
+    <rect x="63.85" y="57.25" width="6" height="6" rx=".6" fill="url(#steel)"/>
+    <rect x="70.85" y="57.25" width="6" height="6" rx=".6" fill="url(#steel)"/>
+    <g transform="translate(3.8 0) scale(.93 1)">
+  <g id="digits" font-family="monospace" font-weight="bold" fill="#b6f5ff">
+    <text x="20" y="60" font-size="8.8">23.5</text>
+    <text x="44" y="57.6" font-size="4.4">0:00</text><text x="44" y="62.5" font-size="3.6">0 g/s</text>
+    <path d="M21 61.4h4v1.8h-4zM25 62h.6" stroke="currentColor" color="#86ecff" stroke-width=".35" fill="none"/>
+    <text x="26.5" y="63.4" font-size="2.6">59%</text>
+  </g>
+  <use href="#digits" filter="url(#lit)" stroke="#009dff" stroke-width=".45" opacity=".78"/>
+  <use href="#digits"/>
+    </g>
+  </g>
+  </g>
+  <!-- Clear edge, reflected light and machined openings -->
+  <use href="#outline" transform="translate(1.2 3)" fill="none" stroke="url(#edge)" stroke-width=".65" opacity=".65"/>
+  <path d="M.36 64.86Q1.6 68 5 68H81Q86 68 86 63V5L87.2 8V66Q87.2 71 82.2 71H6.2Q2.8 71 1.56 67.86Z" fill="url(#edge)" opacity=".57"/>
+  <path d="M.36 64.86Q0 64 0 63V5Q0 0 5 0H81Q84 0 85.64 3.14L86.84 6.14Q85.2 3 82.2 3H6.2Q1.2 3 1.2 8V66Z" fill="url(#edge)" opacity=".25"/>
+  <use href="#outline" fill="url(#acrylic)" stroke="#fff5e2" stroke-opacity=".68" stroke-width=".38"/>
+  <path d="M0 51V63Q0 68 5 68H21M68 68H81Q86 68 86 63V57M60 0H81Q86 0 86 5" fill="none" stroke="#fff" stroke-width=".46"/>
+  <rect x="33.5" y="30.7" width="8" height="14" rx="4" fill="none" stroke="#643920" stroke-width=".42" opacity=".64"/>
+  <use href="#switch" x="66.75" y="62"/><use href="#switch" x="73.75" y="62"/>
+</g>
+</svg>
+</div>
+</div>
+<div id="connected" hidden>
+<div class="instrument">
+<div class="label">Live weight</div>
+<div class="readout"><span id="weight">—</span> g</div>
+<div class="battery"><svg class="icon"><use href="#i-battery"/></svg><span id="battery">Battery —</span></div>
+<p id="hint"></p>
+<button id="tare" class="primary change"><svg class="icon"><use href="#i-tare"/></svg>Tare scale</button>
+</div>
+<div id="plot" hidden>
+<div class="plotbar"><div><span class="label">Weight / g</span><span id="rate">Waiting</span></div>
+<nav class="tools" aria-label="Plot controls">
+<select id="span" aria-label="Time window"><option value="15">15 s</option><option value="30" selected>30 s</option><option value="60">1 min</option><option value="120">2 min</option></select>
+<button id="freeze">Pause</button><button id="clearPlot">Clear</button>
+</nav></div>
+<svg id="trace" role="img" aria-label="Weight in grams over time">
+<defs><linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ff7839" stop-opacity=".32"/><stop offset="1" stop-color="#ff7839" stop-opacity="0"/></linearGradient></defs>
+<g id="gridLines" fill="#b5b6b0"></g>
+<path id="area" fill="url(#fade)"/><path id="curve" fill="none" stroke="#ff793d" stroke-width="2" stroke-linejoin="round"/>
+<circle id="tip" r="4" fill="#ff9b69" visibility="hidden"/>
+</svg>
+<div id="range"></div>
+</div>
+</div>
+</section>
+<output id="notice" role="status" aria-live="polite"></output>
+<div class="workspace">
+<aside>
+<div class="groupname">Settings</div>
+<nav id="tabs" aria-label="Scale settings" role="tablist">
+<button role="tab" id="tab-brew" aria-controls="brew" aria-selected="true"><svg class="icon"><use href="#i-timer"/></svg>Timer &amp; sleep</button>
+<button role="tab" id="tab-filters" aria-controls="filters" aria-selected="false"><svg class="icon"><use href="#i-filter"/></svg>Filtering</button>
+<button role="tab" id="tab-cal" aria-controls="cal" aria-selected="false"><svg class="icon"><use href="#i-weight"/></svg>Calibration</button>
+<button role="tab" id="tab-wifi" aria-controls="wifi" aria-selected="false"><svg class="icon"><use href="#i-wifi"/></svg>Wi-Fi</button>
+</nav>
+</aside>
+<div class="panes">
+<section role="tabpanel" id="brew" aria-labelledby="tab-brew">
+<form id="timer">
+<div class="panelhead"><h2>Automatic timer</h2><div class="actions"><button class="reset" type="button" hidden>Undo</button><button class="change save">Save timer</button></div></div>
+<div class="field">
+<div><label for="timerStart">Start weight</label><p>Start the timer when the weight rises above this value.</p></div>
+<div class="control"><input id="timerStart" type="number" required min="0.1" max="1000" step="0.1" placeholder="—"><em>g</em></div>
+</div>
+</form>
+<form id="power">
+<div class="panelhead"><h2>Auto-sleep</h2><div class="actions"><button class="reset" type="button" hidden>Undo</button><button class="change save">Save sleep</button></div></div>
+<div class="field"><div><label for="sleep">Sleep when idle</label><p>The scale stays awake while the timer runs.</p></div><input type="checkbox" role="switch" id="sleep"></div>
+<div class="field"><div><label for="seconds">Idle time</label><p>How long to wait before going to sleep.</p></div><div class="control"><input id="seconds" type="number" required min="10" max="86400" placeholder="—"><em>s</em></div></div>
+<div class="field"><div><label for="drift">Drift allowance</label><p>Ignore small changes in weight during idle time.</p></div><div class="control"><input id="drift" type="number" required min="0" max="100" step="0.1" placeholder="—"><em>g</em></div></div>
+</form>
+</section>
+<section role="tabpanel" id="filters" aria-labelledby="tab-filters" hidden>
+<form id="filter">
+<div class="panelhead"><h2>Weight filtering</h2><div class="actions"><button class="reset" type="button" hidden>Undo</button><button class="change save">Save filters</button></div></div>
+<p class="description">Higher sample counts smooth out fluctuations but make readings slower to respond.</p>
+<div class="field"><div><label for="threshold">Filter threshold</label><p>Switch to the brewing filter above this weight change.</p></div><div class="control"><input id="threshold" type="number" required min="0.05" max="1" step="0.01" placeholder="—"><em>g</em></div></div>
+<div class="field"><div><label for="timeout">Stability time</label><p>How long readings must settle before switching back.</p></div><div class="control"><input id="timeout" type="number" required min="500" max="10000" data-jump="100" placeholder="—"><em>ms</em></div></div>
+<div class="field"><div><label for="median">Median samples</label><p>Readings used while pouring.</p></div><div class="control"><input id="median" type="number" required min="1" max="10" placeholder="—"><em></em></div></div>
+<div class="field"><div><label for="average">Average samples</label><p>Readings used while stable.</p></div><div class="control"><input id="average" type="number" required min="1" max="10" placeholder="—"><em></em></div></div>
+</form>
+</section>
+<section role="tabpanel" id="cal" aria-labelledby="tab-cal" hidden>
+<form id="calibrate">
+<div class="panelhead"><h2>Scale calibration</h2><output id="factor"></output></div>
+<p class="description">Tare the empty scale. Place a known mass on the platform, wait for the graph to settle, then enter its weight below.</p>
+<div class="field"><label for="grams">Reference mass</label><div class="control"><input id="grams" type="number" required min="1" max="10000" step="0.01" placeholder="100" data-jump="100"><em>g</em></div></div>
+<div class="actions"><button class="change save">Calibrate scale</button></div>
+</form>
+<form id="batteryForm">
+<div class="panelhead"><h2>Battery calibration</h2></div>
+<p class="description">Enter the voltage measured directly at the battery terminals with a multimeter.</p>
+<div class="field"><label for="volts">Measured voltage</label><div class="control"><input type="number" id="volts" required min="2.5" max="4.5" step="0.001" placeholder="3.875"><em>V</em></div></div>
+<div class="actions"><button class="change save">Calibrate battery</button></div>
+</form>
+</section>
+<section role="tabpanel" id="wifi" aria-labelledby="tab-wifi" hidden>
+<form id="network" autocomplete="off">
+<div class="panelhead"><h2>Wi-Fi</h2><span class="chip" id="radio"></span></div>
+<p class="description">Connect the external antenna before enabling Wi-Fi. Use a 2.4 GHz network. USB setup works with Wi-Fi off.</p>
+<div class="field"><label for="ssid">Network name</label><input class="networkInput" id="ssid" required maxlength="32" placeholder="SSID"></div>
+<div class="field"><label for="password">Password</label><input class="networkInput" type="password" id="password" autocomplete="new-password" maxlength="63" minlength="8" placeholder="Blank for open networks"></div>
+<div class="actions"><button class="change save" type="button" id="toggle">Turn Wi-Fi on</button><button class="change save">Join network</button></div>
+</form>
+</section>
+</div>
+</div>
+<footer><span>WeighMyBru &nbsp; / &nbsp; XIAO ESP32-S3</span><span>USB serial &nbsp; · &nbsp; 115200 baud</span></footer>
+</main>
+<script>
+'use strict'
+const $ = id => document.getElementById(id)
+const encode = text => new TextEncoder().encode(text)
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
+let link, data, busy=false, polling=false, sequence=0
+const tabs=Array.from(document.querySelectorAll('[role=tab]'))
+function selectTab(tab){
+  for(const item of tabs){
+    const selected=item===tab
+    item.setAttribute('aria-selected',String(selected))
+    item.tabIndex=selected?0:-1
+    $(item.getAttribute('aria-controls')).hidden=!selected
+  }
+}
+tabs.forEach((tab,i)=>{
+  tab.onclick=()=>selectTab(tab)
+  tab.onkeydown=event=>{
+    const moves={ArrowRight:i+1,ArrowDown:i+1,ArrowLeft:i-1,ArrowUp:i-1,Home:0,End:tabs.length-1}
+    if(!(event.key in moves)) return
+    event.preventDefault()
+    const next=tabs[(moves[event.key]+tabs.length)%tabs.length]
+    selectTab(next)
+    next.focus()
+  }
+})
+selectTab(tabs[0])
+const settingsForms=[$('timer'),$('power'),$('filter')]
+function restoreForm(form){
+  for(const field of form.querySelectorAll('input')){
+    if(field.type==='checkbox') field.checked=!!data.sleep
+    else field.value=data[field.id]??''
+  }
+  markEdits()
+}
+function markEdits(){
+  for(const tab of tabs) tab.classList.remove('dirty')
+  for(const form of settingsForms){
+    const dirty=data && [...form.querySelectorAll('input')].some(field=>
+      field.type==='checkbox'?field.checked!==!!data.sleep:Number.isFinite(data[field.id]) && field.valueAsNumber!==data[field.id])
+    form.querySelector('.save').disabled=busy||!dirty
+    form.querySelector('.reset').hidden=!dirty
+    form.querySelector('.reset').disabled=busy
+    if(dirty) $(form.closest('[role=tabpanel]').getAttribute('aria-labelledby')).classList.add('dirty')
+  }
+}
+for(const form of settingsForms){
+  form.oninput=markEdits
+  form.querySelector('.reset').onclick=()=>restoreForm(form)
+}
+for(const box of document.querySelectorAll('.control')){
+  const input=box.querySelector('input')
+  const unit=box.querySelector('em').textContent
+  const name=document.querySelector('label[for="'+input.id+'"]').textContent
+  input.setAttribute('aria-label',name+(unit?' ('+unit+')':''))
+  for(const delta of [-1,1]){
+    const step=document.createElement('button')
+    step.type='button'
+    step.setAttribute('aria-label',(delta<0?'Decrease ':'Increase ')+name.toLowerCase())
+    step.textContent=delta<0?'−':'+'
+    step.onclick=()=>{
+      if(input.value==='') input.value=input.min
+      else if(delta<0) input.stepDown(Number(input.dataset.jump||1))
+      else input.stepUp(Number(input.dataset.jump||1))
+      input.dispatchEvent(new Event('input',{bubbles:true}))
+    }
+    box[delta<0?'prepend':'append'](step)
+  }
+}
+function showWeight(value){
+  const text=Number.isFinite(value)?value.toFixed(2):'—'
+  $('weight').classList.toggle('compact',text.length>=7)
+  $('weight').textContent=text
+}
+
+// Space samples using the sensor clock, independent of USB buffering.
+let drawPending=false
+function schedulePlot(){
+  if(drawPending || frozen || document.hidden) return
+  drawPending=true
+  requestAnimationFrame(()=>{
+    drawPending=false
+    if(!frozen) drawPlot()
+  })
+}
+let samples=[], frozen=null, sampleOffset=null, lastTick=null, lastArrival=0
+function addSample(grams,tick){
+  if(!data || !Number.isFinite(grams)) return
+  const now=performance.now()
+  let t=now
+  if(tick!==undefined){
+    if(tick===lastTick) return
+    if(lastTick===null || tick<lastTick || Math.abs(now-tick-sampleOffset)>1000) sampleOffset=now-tick
+    lastTick=tick
+    t=tick+sampleOffset
+  }
+  lastArrival=now
+  if(data.ready) showWeight(grams)
+  samples.push({t,grams})
+  while(samples.length && samples[0].t<now-121000) samples.shift()
+  schedulePlot()
+}
+function clearPlot(){
+  frozen=null; samples=[]; lastTick=null; sampleOffset=null; lastArrival=0
+  $('freeze').textContent='Pause'
+  $('freeze').setAttribute('aria-pressed','false')
+  drawPlot()
+}
+$('freeze').onclick=()=>{
+  frozen=frozen?null:{time:performance.now(),points:samples.slice()}
+  $('freeze').textContent=frozen?'Resume':'Pause'
+  $('freeze').setAttribute('aria-pressed',String(!!frozen))
+  drawPlot()
+}
+$('clearPlot').onclick=clearPlot
+$('span').onchange=drawPlot
+function drawPlot(){
+  if(!data) return
+  const svg=$('trace'), width=Math.max(260,svg.clientWidth), height=218
+  const left=65,right=width-12,top=14,bottom=185
+  const now=frozen?.time??performance.now(), seconds=Number($('span').value)
+  const start=now-seconds*1000
+  const points=(frozen?.points??samples).filter(p=>p.t>=start && p.t<=now)
+  const x=t=>left+(t-start)*(right-left)/(seconds*1000)
+  let low=Infinity,high=-Infinity
+  for(const p of points){low=Math.min(low,p.grams);high=Math.max(high,p.grams)}
+  if(!points.length){low=0;high=1}
+  // Round ticks to 1, 2 or 5 times a power of ten. Keep small drift legible.
+  const target=Math.max(.05,(high-low)/4)
+  const base=10**Math.floor(Math.log10(target))
+  const step=base*[1,2,5,10].find(n=>n*base>=target)
+  const min=Math.floor(low/step)*step-step
+  const max=Math.ceil(high/step)*step+step
+  const y=g=>bottom-(g-min)*(bottom-top)/(max-min)
+  const digits=step>=1?0:step>=.1?1:2
+  let grid=''
+  for(let j=0;j<=Math.round((max-min)/step);j++){
+    const value=min+j*step,py=y(value)
+    grid+='<path d="M'+left+' '+py+'H'+right+'" stroke="#fff" opacity="'+(Math.abs(value)<1e-6 ? .32 : .12)+'"/>'+
+      '<text x="'+(left-10)+'" y="'+(py+4)+'" text-anchor="end">'+(Math.abs(value)<1e-6?0:value).toFixed(digits)+'</text>'
+  }
+  const divisions=width<500?3:6
+  for(let j=0;j<=divisions;j++){
+    const px=left+(right-left)*j/divisions
+    const label=j===divisions?(frozen?'Paused':'Now'):'−'+Number((seconds*(1-j/divisions)).toFixed(1))+'s'
+    grid+='<text x="'+px+'" y="208" text-anchor="'+(j===divisions?'end':j?'middle':'start')+'">'+label+'</text>'
+  }
+  let line='',area='',prev,firstX
+  for(const point of points){
+    const px=x(point.t).toFixed(1),py=y(point.grams).toFixed(1)
+    const gap=!prev||point.t-prev.t>750
+    if(gap){
+      if(prev) area+='V'+bottom+'H'+firstX+'Z'
+      firstX=px
+    }
+    const segment=(gap?'M':'L')+px+' '+py
+    line+=segment;area+=segment
+    prev=point
+  }
+  if(prev) area+='V'+bottom+'H'+firstX+'Z'
+  svg.setAttribute('viewBox','0 0 '+width+' '+height)
+  $('gridLines').innerHTML=grid
+  $('area').setAttribute('d',area)
+  $('curve').setAttribute('d',line)
+  $('tip').setAttribute('visibility',prev?'visible':'hidden')
+  if(prev){
+    $('tip').setAttribute('cx',x(prev.t))
+    $('tip').setAttribute('cy',y(prev.grams))
+  }
+  const recent=points.filter(p=>p.t>now-3000)
+  const rate=recent.length>1?(recent.length-1)*1000/(prev.t-recent[0].t):0
+  const stale=!lastArrival || performance.now()-lastArrival>1200
+  $('rate').textContent=frozen?'Paused':stale?'Waiting':rate>0?rate.toFixed(1)+' Hz':'Live'
+  $('range').textContent=prev?'Min '+low.toFixed(2)+' g   ·   Max '+high.toFixed(2)+' g':''
+}
+setInterval(()=>{
+  if(!data || document.hidden) return
+  if(lastArrival && performance.now()-lastArrival>1200) showWeight(null)
+  if(performance.now()-lastArrival>200) schedulePlot()
+},250)
+window.addEventListener('resize',drawPlot)
+let noticeTimer
+function message(text='',bad=false){
+  clearTimeout(noticeTimer)
+  if(!bad && text && !text.endsWith('…')) noticeTimer=setTimeout(()=>message(),4500)
+  $('notice').textContent=text
+  $('notice').classList.toggle('bad',bad)
+}
+function controls(){
+  const online=!!data
+  document.body.toggleAttribute('data-online',online)
+  $('connect').hidden=online
+  $('connected').hidden=!online
+  $('plot').hidden=!online
+  $('usb').disabled=busy
+  $('state').textContent=online ? 'USB connected' : busy?'Connecting…':'Disconnected'
+  document.querySelectorAll('.change,form input').forEach(e=>e.disabled=busy||!online)
+  $('tare').disabled=$('calibrate').querySelector('.save').disabled=busy||!online||!data.ready
+  $('batteryForm').querySelector('.save').disabled=busy||!online||data.percent<0
+  $('disconnect').hidden=!online
+  $('disconnect').disabled=busy
+  if(online && !Number.isFinite(data.timerStart)){
+    $('timerStart').disabled=$('timer').querySelector('.save').disabled=true
+    $('timerStart').placeholder='Update firmware'
+  }
+  for(const step of document.querySelectorAll('.control button')){
+    step.disabled=step.parentElement.querySelector('input').disabled
+  }
+  markEdits()
+}
+function render(value,load=false){
+  const changed=!data || data.ready!==value.ready || (data.percent<0)!==(value.percent<0)
+  data=value
+  if(!value.ready) showWeight(null)
+  else if(!link.streaming) addSample(value.weight)
+  else if(load || !lastArrival) showWeight(value.weight)
+  $('battery').textContent=value.percent<0?'No battery reading':value.percent+'%  /  '+value.volts.toFixed(3)+' V'
+  $('factor').textContent=value.factor.toFixed(3)+' counts/g'
+  $('hint').textContent=value.ready?'':'Waiting for a load cell reading…'
+  $('radio').textContent=['Off','Station','Access point','AP + station'][value.wifi]||''
+  $('toggle').textContent=value.wifi?'Turn Wi-Fi off':'Turn Wi-Fi on'
+  if(load){
+    $('sleep').checked=!!value.sleep
+    for(const id of ['seconds','drift','timerStart','threshold','timeout','median','average']) $(id).value=value[id] ?? ''
+  }
+  if(changed) controls()
+}
+async function closeLink(reason='Disconnected.'){
+  const old=link
+  link=null; data=null
+  lastPoll=0
+  clearPlot()
+  for(const f of document.forms) f.reset()
+  showWeight(null); $('battery').textContent='Battery —'
+  $('factor').textContent=$('radio').textContent=''
+  message(reason==='Disconnected.'?'':reason,reason!=='Disconnected.')
+  controls()
+  if(old) await old.close().catch(()=>{})
+}
+async function usbLink(){
+  if(!navigator.serial) throw Error('Use desktop Chrome with Web Serial enabled.')
+  const port=await navigator.serial.requestPort({filters:[{usbVendorId:0x303a,usbProductId:0x1001}]})
+  await port.open({baudRate:115200,bufferSize:4096})
+  const reader=port.readable.getReader(), writer=port.writable.getWriter()
+  const decoder=new TextDecoder()
+  let pending, buffer='',closed=false
+  const session={
+    async close(){
+      closed=true
+      pending?.reject(Error('USB disconnected.'))
+      await reader.cancel().catch(()=>{})
+      reader.releaseLock(); writer.releaseLock(); await port.close()
+    },
+    async request(text,prefix,timeout){
+      if(closed) throw Error('USB disconnected.')
+      if(pending) throw Error('USB is busy.')
+      return new Promise((resolve,reject)=>{
+        const job={
+          prefix,
+          resolve(value){finish(resolve,value)},
+          reject(error){finish(reject,error)}
+        }
+        function finish(done,value){
+          if(pending!==job) return
+          clearTimeout(timer)
+          pending=null
+          done(value)
+        }
+        const timer=setTimeout(()=>job.reject(new DOMException(
+          'No USB reply. Check the scale and reconnect.','TimeoutError')),timeout??(!prefix?45000:/^@\d+:[sf]/.test(text)?2500:9000))
+        pending=job
+        writer.write(encode(text+'\n')).catch(error=>job.reject(error))
+      })
+    }
+  }
+  async function receive(){
+    while(!closed){
+      const {value,done}=await reader.read()
+      if(done) break
+      buffer+=decoder.decode(value,{stream:true})
+      const lines=buffer.split('\n')
+      buffer=lines.pop().slice(-1024)
+      for(const line of lines){
+        const sample=/^~(\d+),(-?\d+\.\d{2});$/.exec(line)
+        if(sample && link===session && session.streaming){
+          addSample(Number(sample[2]),Number(sample[1]))
+          continue
+        }
+        if(!pending) continue
+        const p=pending.prefix
+        // USB also carries diagnostics. Resynchronize on this request's ID.
+        const start=p ? line.lastIndexOf(p) : -1
+        if(start>=0) pending.resolve(line.slice(start+p.length).trim())
+        else if(!p && /^OK /.test(line)) pending.resolve(line.trim())
+        else if(!p && /^ERR /.test(line)) pending.reject(Error(line.slice(4)))
+      }
+    }
+  }
+  receive().catch(()=>{}).finally(()=>{if(!closed && link===session) closeLink('USB disconnected. Wake the scale and reconnect.')})
+  return session
+}
+async function request(cmd){
+  const session=link
+  // Only reads are safe to replay. A late answer cannot match a new ID.
+  const attempts=cmd==='read' ? [1500,3000,9000] : [undefined]
+  for(const timeout of attempts){
+    if(session!==link) throw Error('Disconnected.')
+    sequence=sequence%99+1
+    const live=cmd==='read' && session.streaming
+    const text='@'+sequence+':'+(live?'live':cmd)
+    try{
+      const answer=await session.request(text,'#'+sequence+':',timeout)
+      if(!answer.startsWith('{') && cmd!=='read' && answer) throw Error(answer)
+      const value=JSON.parse(answer)
+      if(!Number.isFinite(value?.weight)||!Number.isFinite(value?.factor)) throw new SyntaxError()
+      return value
+    }catch(e){
+      if(e.name!=='TimeoutError' && e.name!=='SyntaxError') throw e
+      if(cmd!=='read') throw new DOMException('No confirmation. Check the scale before repeating this action.','TimeoutError')
+    }
+  }
+  throw Error('No complete USB reply after three attempts. Wake the scale and reconnect.')
+}
+async function connect(){
+  busy=true;controls();message('Choose your scale in the browser prompt.')
+  try{
+    link=await usbLink()
+    const initial=await request('read')
+    if(initial.stream){
+      link.streaming=true
+      lastPoll=-2000
+    }
+    render(initial,true)
+    drawPlot()
+    message()
+  }catch(e){await closeLink(e.name==='NotFoundError'?'No device selected.':e.message)}
+  finally{busy=false;controls()}
+}
+// Verify stored values when a save reply is lost. Never resend a mutation.
+function matchesSettings(cmd,value){
+  if(cmd.startsWith('start')) return cmd==='start'+Math.round(value.timerStart*10)
+  if(cmd.startsWith('s')) return cmd==='s'+[value.sleep,value.seconds,Math.round(value.drift*10)].join(',')
+  if(cmd.startsWith('f')) return cmd==='f'+[Math.round(value.threshold*100),value.timeout,value.median,value.average].join(',')
+  return false
+}
+async function apply(cmd,success,legacy=false){
+  if(!data||busy) return
+  busy=true;controls();message('Waiting for the scale…')
+  try{
+    while(polling) await pause(25)
+    if(!link) return
+    if(legacy){
+      const reply=await link.request(cmd)
+      success+=' '+(reply.match(/IP=([^ ]+)/)?.[1]||'').replace(/^-$|^0\.0\.0\.0$/,'')
+      cmd='read'
+    }
+    const setting=cmd.startsWith('s')||cmd.startsWith('f')
+    let value
+    try{
+      value=await request(cmd)
+    }catch(error){
+      if(!setting || !link || error.name!=='TimeoutError') throw error
+      value=await request('read')
+    }
+    if(setting && !matchesSettings(cmd,value)) throw Error('Settings did not match the scale. Check your values and save again.')
+    render(value)
+    if(setting) restoreForm(cmd.startsWith('start')?$('timer'):cmd.startsWith('s')?$('power'):$('filter'))
+    message(success)
+  }catch(e){message(e.message,true)}
+  finally{busy=false;controls()}
+}
+let lastPoll=0
+setInterval(async()=>{
+  if(!link||!data||busy||polling) return
+  const interval=link.streaming ? 2000 : 500
+  if(performance.now()-lastPoll<interval) return
+  lastPoll=performance.now()
+  const session=link
+  polling=true
+  try{const result=await request('read'); if(link===session) render(result)}
+  catch(e){if(link===session) await closeLink(e.message)}
+  finally{polling=false}
+},100)
+$('usb').onclick=connect
+$('disconnect').onclick=()=>closeLink()
+$('tare').onclick=()=>apply('tare','Scale tared.')
+const num=id=>$(id).valueAsNumber
+$('timer').onsubmit=e=>{
+  e.preventDefault()
+  const grams=num('timerStart')
+  apply('start'+Math.round(grams*10),'Timer starts above '+grams.toFixed(1)+' g.')
+}
+$('power').onsubmit=e=>{
+  e.preventDefault()
+  apply('s'+Number($('sleep').checked)+','+num('seconds')+','+Math.round(num('drift')*10),'Sleep settings saved.')
+}
+$('filter').onsubmit=e=>{
+  e.preventDefault()
+  apply('f'+Math.round(num('threshold')*100)+','+num('timeout')+','+num('median')+','+num('average'),'Filters saved.')
+}
+$('calibrate').onsubmit=e=>{
+  e.preventDefault()
+  if(confirm('Replace the saved calibration using '+num('grams')+' g?')) apply('c'+num('grams'),'Scale calibrated.')
+}
+$('batteryForm').onsubmit=e=>{
+  e.preventDefault()
+  if(confirm('Calibrate the battery to '+num('volts')+' V?')) apply('v'+num('volts'),'Battery calibrated.')
+}
+$('toggle').onclick=()=>apply(data.wifi?'wifi off':'wifi on','Wi-Fi updated.',true)
+$('network').onsubmit=e=>{
+  e.preventDefault()
+  const name=$('ssid').value, pass=$('password').value
+  if(encode(name).length>32||encode(pass).length>63||/[\t\r\n]/.test(name+pass)) return message('Check network name and password lengths.',true)
+  $('password').value=''
+  apply('join '+name+'\t'+pass,'Network joined.',true)
+}
+controls()
+</script>
+</html>
