@@ -20,7 +20,13 @@ uint8_t sleepTouchPin = TOUCH_SLEEP_PIN;  // Touch sensor for sleep functionalit
 uint8_t batteryPin = BATTERY_PIN;     // Battery voltage monitoring
 uint8_t sdaPin = I2C_SDA_PIN;         // I2C Data pin for display
 uint8_t sclPin = I2C_SCL_PIN;         // I2C Clock pin for display
-float calibrationFactor = 4195.712891;
+// This XIAO's load cell produces decreasing counts as weight is added.
+// A saved calibration from a known mass still takes precedence.
+#ifdef BOARD_TYPE_XIAO
+float calibrationFactor = -4195.712891f;
+#else
+float calibrationFactor = 4195.712891f;
+#endif
 Scale scale(dataPin, clockPin, calibrationFactor);
 FlowRate flowRate;
 BluetoothScale bluetoothScale;

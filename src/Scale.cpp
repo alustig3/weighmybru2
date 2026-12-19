@@ -28,10 +28,10 @@ bool Scale::begin() {
     if (!preferences.isKey("brew_thresh")) {
         // For 3kg load cells (1mV/V): calibration factors typically 400-800
         // For 500g load cells (2mV/V): calibration factors typically 2000-5000+
-        if (calibrationFactor < 1000) {
+        if (fabsf(calibrationFactor) < 1000) {
             brewingThreshold = 0.25f;  // 3kg load cell with 1mV/V - needs higher threshold due to lower sensitivity
             Serial.println("Auto-detected 3kg load cell (low calibration factor)");
-        } else if (calibrationFactor < 2500) {
+        } else if (fabsf(calibrationFactor) < 2500) {
             brewingThreshold = 0.15f; // Medium sensitivity load cell
             Serial.println("Auto-detected medium sensitivity load cell");
         } else {
@@ -51,6 +51,7 @@ bool Scale::begin() {
     rtc_gpio_deinit((gpio_num_t)clockPin);
     hx711.begin(dataPin, clockPin);
     hx711.set_scale(calibrationFactor);
+    Serial.printf("HX711 calibration: %.3f counts/g\n", calibrationFactor);
     
     // Test if HX711 is responding with a timeout
     Serial.println("Testing HX711 connection...");
