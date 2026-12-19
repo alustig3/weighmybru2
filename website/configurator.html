@@ -38,6 +38,8 @@ h1{font-size:clamp(32px,3.7vw,46px);line-height:1.06;letter-spacing:-.054em;font
 .hero svg{width:100%;height:100%;display:block}
 .primary,.save{border-radius:6px;font-size:14px;padding:11px 18px;line-height:20px}
 .primary{background:var(--signal);color:#180e09;box-shadow:inset 0 1px #ffffff42,0 2px 3px #0002;font-weight:650}
+#usb:disabled{opacity:.5}
+#usbWarning{color:#ffd6a6;border-left:3px solid var(--signal);padding-left:12px}
 .primary:hover:enabled{background:#ff814b}
 .primary:active:enabled{transform:translateY(1px)}
 #connected{display:grid;grid-template-columns:32% minmax(0,1fr);min-height:285px}
@@ -173,7 +175,8 @@ h2{font-size:20px}
 <div id="connect">
 <div class="intro">
 <h1>Connect your scale</h1>
-<p>Wake the scale and plug it in with a USB data cable. Choose the ESP32 device when Chrome asks.</p>
+<p id="usbInstructions">Wake the scale and plug it in with a USB data cable. Choose the ESP32 device when your browser asks.</p>
+<p id="usbWarning" role="alert" hidden></p>
 <button id="usb" class="primary"><svg class="icon"><use href="#i-usb"/></svg>Connect USB</button>
 </div>
 <div class="hero" aria-hidden="true">
@@ -411,6 +414,14 @@ h2{font-size:20px}
 <script>
 'use strict'
 const $ = id => document.getElementById(id)
+const serialAvailable = window.isSecureContext && typeof navigator.serial?.requestPort === 'function'
+if(!serialAvailable){
+  $('usbInstructions').hidden=true
+  $('usbWarning').hidden=false
+  $('usbWarning').textContent=window.isSecureContext
+    ? 'USB connection requires Web Serial. Open this page in desktop Chrome with serial port access enabled.'
+    : 'Web Serial requires a secure connection. Open this page over HTTPS or from a local file in desktop Chrome.'
+}
 const encode = text => new TextEncoder().encode(text)
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms))
 let link, data, busy=false, polling=false, sequence=0
@@ -602,7 +613,7 @@ function controls(){
   $('connect').hidden=online
   $('connected').hidden=!online
   $('plot').hidden=!online
-  $('usb').disabled=busy
+  $('usb').disabled=busy||!serialAvailable
   $('state').textContent=online ? 'USB connected' : busy?'Connecting…':'Disconnected'
   document.querySelectorAll('.change,form input').forEach(e=>e.disabled=busy||!online)
   $('tare').disabled=$('calibrate').querySelector('.save').disabled=busy||!online||!data.ready
@@ -648,8 +659,13 @@ async function closeLink(reason='Disconnected.'){
   if(old) await old.close().catch(()=>{})
 }
 async function usbLink(){
-  if(!navigator.serial) throw Error('Use desktop Chrome with Web Serial enabled.')
-  const port=await navigator.serial.requestPort({filters:[{usbVendorId:0x303a,usbProductId:0x1001}]})
+  let port
+  try{
+    port=await navigator.serial.requestPort({filters:[{usbVendorId:0x303a,usbProductId:0x1001}]})
+  }catch(e){
+    if(e.name==='SecurityError') throw Error('Web Serial is blocked. Open this page directly in desktop Chrome and allow serial port access.')
+    throw e
+  }
   await port.open({baudRate:115200,bufferSize:4096})
   const reader=port.readable.getReader(), writer=port.writable.getWriter()
   const decoder=new TextDecoder()

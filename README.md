@@ -71,7 +71,7 @@ The `esp32s3-xiao` build starts weighing and advertising over Bluetooth with Wi-
 
 ### XIAO USB configurator
 
-Open [the configurator](website/configurator.html) as a local file in desktop Chrome. The page has no external dependencies and runs without a web server. Use the matching XIAO firmware. No filesystem upload is needed for this page.
+Open the [USB configurator](https://alustig3.github.io/weighmybru2/) in desktop Chrome with Web Serial enabled. For offline use, download [configurator.html](website/configurator.html) and open it locally. The page has no external dependencies and runs without a web server. Use the matching XIAO firmware. No filesystem upload is needed for this page.
 
 - **USB** — Wake the scale, close any serial monitor, select **Connect USB**, and choose the ESP32 USB JTAG/serial device. Disconnect when finished so the live readings stop keeping the scale awake.
 - **Live plot** — The graph opens when you connect. Select the last 15, 30, 60, or 120 seconds. Pause freezes only the graph. Resume returns to the latest readings. Clear removes the plotted history without taring the scale. The Hz indicator measures incoming readings. The scale sends each fresh HX711 reading over USB with a timestamp. Faster polling is active only during streaming.

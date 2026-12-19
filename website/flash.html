@@ -15,6 +15,7 @@
     
     <!-- Custom styles -->
     <style>
+        .serial-unavailable esp-web-install-button { display: none; }
         .flash-button {
             background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
             transition: all 0.3s ease;
@@ -67,11 +68,23 @@
             <h2 class="text-4xl font-bold text-gray-900 mb-4">
                 Flash WeighMyBru² Firmware
             </h2>
-            <p class="text-xl text-gray-600 max-w-3xl mx-auto">
+            <p id="install-instructions" class="text-xl text-gray-600 max-w-3xl mx-auto">
                 Install the latest firmware directly from your browser. No software installation required! 
                 Just connect your ESP32 board and click install.
             </p>
+            <p id="serial-warning" role="alert" hidden class="max-w-3xl mx-auto rounded-lg bg-amber-100 p-4 text-amber-900"></p>
         </div>
+        <script>
+            if (!window.isSecureContext || typeof navigator.serial?.requestPort !== 'function') {
+                document.getElementById('install-instructions').hidden = true;
+                const warning = document.getElementById('serial-warning');
+                warning.hidden = false;
+                warning.textContent = window.isSecureContext
+                    ? 'USB installation requires Web Serial. Open this page in desktop Chrome with serial port access enabled.'
+                    : 'Web Serial requires a secure connection. Open this page over HTTPS in desktop Chrome.';
+                document.documentElement.classList.add('serial-unavailable');
+            }
+        </script>
 
         <!-- Current Version Info -->
         <div class="bg-white rounded-xl shadow-lg p-6 mb-12 border border-gray-200">
