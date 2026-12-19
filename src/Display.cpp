@@ -11,7 +11,7 @@ Display::Display(uint8_t sdaPin, uint8_t sclPin, Scale* scale, FlowRate* flowRat
     : sdaPin(sdaPin), sclPin(sclPin), scalePtr(scale), flowRatePtr(flowRate), bluetoothPtr(nullptr), powerManagerPtr(nullptr), batteryPtr(nullptr), wifiManagerPtr(nullptr),
       messageStartTime(0), messageDuration(2000), showingMessage(false), 
       timerStartTime(0), timerPausedTime(0), timerRunning(false), timerPaused(false),
-      lastFlowRate(0.0), showingStatusPage(false), statusPageStartTime(0) {
+      lastFlowRate(0.0), showingStatusPage(false) {
     display = new Adafruit_SSD1306(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 }
 
@@ -123,28 +123,23 @@ void Display::update() {
         return;
     }
     
-    // Check if status page timeout has elapsed
-    if (showingStatusPage && millis() - statusPageStartTime > STATUS_PAGE_TIMEOUT) {
-        showingStatusPage = false;
-        Serial.println("Status page timeout, returning to main display");
+    if (clearedTimerMs && millis() - timerResetStart >= timerResetDuration) {
+        clearedTimerMs = 0;
     }
-    
-    // Check if message duration has elapsed
-    if (showingMessage) {
-        int effectiveDuration = messageDuration;
-        // Use shorter duration for tared message
-        if (currentMessage == "Tared message") {
-            effectiveDuration = 1000; // Half of default duration for quick feedback
-        }
-        
-        if (millis() - messageStartTime > effectiveDuration) {
-            showingMessage = false;
-            Serial.println("Message cleared, returning to main display");
-        }
+    const uint32_t tareAge = millis() - tareAnimationStart;
+    if (tarePhase == TarePhase::Collapse && tareAge >= 120) {
+        tarePhase = TarePhase::Bars;
+    } else if (tarePhase == TarePhase::Expand && tareAge >= 160) {
+        tarePhase = TarePhase::Idle;
     }
-    
-    // Show status page if active
-    if (showingStatusPage) {
+
+    if (showingMessage && millis() - messageStartTime > messageDuration) {
+        showingMessage = false;
+        Serial.println("Message cleared, returning to main display");
+    }
+
+    // A remote tare temporarily overlays the status page.
+    if (showingStatusPage && tarePhase == TarePhase::Idle) {
         showStatusPage();
     }
     // Show normal weight display when not showing message or status page
@@ -426,97 +421,35 @@ void Display::showSleepCancelledMessage() {
     present();
 }
 
-void Display::showTaringMessage() {
-    // Return early if display is not connected
-    if (!displayConnected) {
-        return;
-    }
-    
-    // Set message state to prevent weight display interference
-    currentMessage = "Taring message";
-    messageStartTime = millis();
-    showingMessage = true;
-    
-    // Show "Taring..." in same format as WeighMyBru Ready
-    display->clearDisplay();
-    display->setTextSize(2);
-    display->setTextColor(SSD1306_WHITE);
-    
-    // Since "Taring..." is a single word, we'll center it on one line
-    // For consistency with WeighMyBru style, we can split it as "Taring" and "..."
-    String line1 = "Taring";
-    String line2 = "...";
-    
-    int16_t x1, y1;
-    uint16_t w1, h1, w2, h2;
-    
-    // Get text bounds for both lines
-    display->getTextBounds(line1, 0, 0, &x1, &y1, &w1, &h1);
-    display->getTextBounds(line2, 0, 0, &x1, &y1, &w2, &h2);
-    
-    // Calculate centered positions - tighter spacing for size 2 text
-    int centerX1 = (SCREEN_WIDTH - w1) / 2;
-    int centerX2 = (SCREEN_WIDTH - w2) / 2;
-    
-    // Position lines closer together to fit in 32 pixels
-    int line1Y = 0;  // Start at top
-    int line2Y = 16; // Second line at pixel 16
-    
-    // Display first line
-    display->setCursor(centerX1, line1Y);
-    display->print(line1);
-    
-    // Display second line
-    display->setCursor(centerX2, line2Y);
-    display->print(line2);
-    
-    present();
+void Display::showTareBars() {
+    if (!displayConnected) return;
+    clearMessageState();
+    tareStartWeight = scalePtr ? scalePtr->getCurrentWeight() : 0.0f;
+    tareAnimationStart = millis();
+    tarePhase = TarePhase::Collapse;
+    showWeightWithFlowAndTimer(tareStartWeight);
 }
 
-void Display::showTaredMessage() {
-    // Return early if display is not connected
-    if (!displayConnected) {
-        return;
+void Display::tareFromPage(uint8_t samples) {
+    setIdleDimmed(false);
+    resetTimer();
+    showTareBars();
+    // Button taring already has a settling window. Remote requests go
+    // straight to the blocking HX711 average, so finish the collapse first.
+    while (tarePhase == TarePhase::Collapse) {
+        delay(15);
+        update();
     }
-    
-    // Set message state to prevent weight display interference
-    currentMessage = "Tared message";
-    messageStartTime = millis();
-    showingMessage = true;
-    
-    // Show "Tared!" in same format as WeighMyBru Ready
-    display->clearDisplay();
-    display->setTextSize(2);
-    display->setTextColor(SSD1306_WHITE);
-    
-    // Split "Tared!" into two lines for better visual impact
-    String line1 = "Scale";
-    String line2 = "Tared!";
-    
-    int16_t x1, y1;
-    uint16_t w1, h1, w2, h2;
-    
-    // Get text bounds for both lines
-    display->getTextBounds(line1, 0, 0, &x1, &y1, &w1, &h1);
-    display->getTextBounds(line2, 0, 0, &x1, &y1, &w2, &h2);
-    
-    // Calculate centered positions - tighter spacing for size 2 text
-    int centerX1 = (SCREEN_WIDTH - w1) / 2;
-    int centerX2 = (SCREEN_WIDTH - w2) / 2;
-    
-    // Position lines closer together to fit in 32 pixels
-    int line1Y = 0;  // Start at top
-    int line2Y = 16; // Second line at pixel 16
-    
-    // Display first line
-    display->setCursor(centerX1, line1Y);
-    display->print(line1);
-    
-    // Display second line
-    display->setCursor(centerX2, line2Y);
-    display->print(line2);
-    
-    present();
+    scalePtr->tare(samples);
+    animateTareComplete();
+}
+
+void Display::animateTareComplete() {
+    if (!displayConnected) return;
+    clearMessageState();
+    tareAnimationStart = millis();
+    tarePhase = TarePhase::Expand;
+    showWeightWithFlowAndTimer(0.0f);
 }
 
 void Display::showWiFiStatusMessage(bool isEnabled) {
@@ -571,6 +504,7 @@ void Display::showWiFiStatusMessage(bool isEnabled) {
 }
 
 void Display::clearMessageState() {
+    tarePhase = TarePhase::Idle;
     showingMessage = false;
     currentMessage = "";
     messageStartTime = 0;
@@ -705,12 +639,17 @@ void Display::drawBluetoothStatus() {
 void Display::drawBatteryStatus(int16_t y) {
     if (!displayConnected || !batteryPtr || !batteryPtr->hasDivider()) return;
 
-    // The classic font leaves the first column of a leading 1 blank.
     const int percent = batteryPtr->getBatteryPercentage();
+    display->drawRect(0, y, 14, 7, SSD1306_WHITE);
+    display->drawFastVLine(14, y + 2, 3, SSD1306_WHITE);
+    const int fill = (percent + 5) / 10;
+    if (fill > 0) display->fillRect(2, y + 2, fill, 3, SSD1306_WHITE);
+
+    // The classic font leaves the first column of a leading 1 blank.
     const bool startsWithOne = percent == 1 || (percent >= 10 && percent < 20) || percent == 100;
     const bool invert = batteryPtr->isCriticalBattery() && millis() % 1000 < 500;
     display->setTextSize(1);
-    display->setCursor(startsWithOne ? -1 : 0, y);
+    display->setCursor(startsWithOne ? 16 : 17, y);
     if (invert) display->setTextColor(SSD1306_BLACK, SSD1306_WHITE);
     display->print(percent);
     display->print('%');
@@ -805,15 +744,18 @@ void Display::showWeightWithFlowAndTimer(float weight) {
         return;
     }
     
-    // Declare variables used throughout function
-    int16_t x1, y1;
-    uint16_t w, h;
-    
     display->clearDisplay();
-    
+    const bool showBattery = batteryPtr && batteryPtr->hasDivider();
+    const int weightY = showBattery ? 1 : 5;
+    const int signWidth = 5;
+    const int charWidth = 6;
+    const uint32_t age = millis() - tareAnimationStart;
+
     // Apply deadband to prevent flickering between 0.0g and -0.0g
     float displayWeight = weight;
-    if (weight >= -0.1 && weight <= 0.1) {
+    if (tarePhase == TarePhase::Collapse) displayWeight = tareStartWeight;
+    else if (tarePhase != TarePhase::Idle) displayWeight = 0.0f;
+    if (displayWeight >= -0.1 && displayWeight <= 0.1) {
         displayWeight = 0.0;
     }
     
@@ -829,63 +771,93 @@ void Display::showWeightWithFlowAndTimer(float weight) {
         decimalPart = 0;
     }
     
-    // Reserve the same five pixels for the sign on both sides of zero.
-    // The tall digits use 21 lit rows. Leave the bottom eight for battery.
-    const bool showBattery = batteryPtr && batteryPtr->hasDivider();
-    const int weightY = showBattery ? 1 : 5;
-    const int signWidth = 5;
     if (isNegative) {
         display->drawFastHLine(0, weightY + 9, 4, SSD1306_WHITE);
         display->drawFastHLine(0, weightY + 10, 4, SSD1306_WHITE);
     }
 
-    // Keep four-digit gram readings tall but leave space for the timer and flow.
-    display->setTextSize(integerPart >= 1000 ? 2 : 3, 3);
-    display->setCursor(signWidth, weightY);
-    display->print(integerPart);
-    int currentX = display->getCursorX();
-
-    // Draw smaller decimal point (size 1) positioned to align with baseline
-    display->setTextSize(1);
-    display->setCursor(currentX, weightY + 11); // Offset from weight baseline for alignment
-    display->print(".");
-    display->getTextBounds(".", 0, 0, &x1, &y1, &w, &h);
-    currentX += w;
-    
-    // Draw decimal digit in size 2 for better readability
-    display->setTextSize(2);
-    display->setCursor(currentX, weightY + 3); // Positioned relative to weight baseline
-    display->print(String(decimalPart));
-    
-    // The classic GFX font advances six pixels per character at size 1.
-    const int charWidth = 6;
-    const int rightWidth = SCREEN_WIDTH - display->getCursorX();
-
-    // Show elapsed tenths until the full first minute, then whole m:ss.
-    const uint32_t elapsedMs = getElapsedTime();
-    const unsigned long seconds = elapsedMs / 1000;
-    if (seconds < 60) {
-        const int decimalX = SCREEN_WIDTH - 3 * charWidth; // ".0T"
-        const int secondsWidth = (seconds < 10 ? 1 : 2) * 2 * charWidth;
-        display->setTextSize(2);
-        display->setCursor(decimalX - secondsWidth, 0);
-        display->print(seconds);
-        display->setTextSize(1);
-        display->setCursor(decimalX, 7);
-        display->print('.');
-        display->print((elapsedMs / 100) % 10);
-        display->setCursor(SCREEN_WIDTH - charWidth, 0);
-        display->print('T');
+    // Both digits shrink toward the same row, then expand in reverse.
+    const int centerY = weightY + 10;
+    const int integerScale = integerPart >= 1000 ? 2 : 3;
+    const bool bars = tarePhase == TarePhase::Bars;
+    int integerHeight = 3;
+    if (tarePhase == TarePhase::Collapse) integerHeight = age < 40 ? 3 : age < 80 ? 2 : 1;
+    if (tarePhase == TarePhase::Expand) integerHeight = age < 40 ? 1 : age < 80 ? 2 : 3;
+    const int decimalHeight = integerHeight == 3 ? 2 : 1;
+    if (bars) {
+        display->fillRect(signWidth, centerY - 1, 15, 3, SSD1306_WHITE);
     } else {
-        char timer[9]; // Up to 71582:47 for a 32-bit millisecond counter.
-        const int length = snprintf(timer, sizeof(timer), "%lu:%02lu", seconds / 60, seconds % 60);
-        const int scaleX = length * 2 * charWidth <= rightWidth ? 2 : 1;
-        display->setTextSize(scaleX, 2);
-        display->setCursor(SCREEN_WIDTH - length * scaleX * charWidth, 0);
-        display->print(timer);
+        display->setTextSize(integerScale, integerHeight);
+        display->setCursor(signWidth, centerY - (7 * integerHeight) / 2);
+        display->print(integerPart);
     }
 
-    // Get flow rate and format without "g/s"
+    const int pointX = bars ? signWidth + 3 * charWidth : display->getCursorX();
+    display->setTextSize(1);
+    display->setCursor(pointX, weightY + 11);
+    display->print('.');
+    const int decimalX = pointX + charWidth;
+    if (bars) {
+        display->fillRect(decimalX, centerY - 1, 10, 3, SSD1306_WHITE);
+    } else {
+        display->setTextSize(2, decimalHeight);
+        display->setCursor(decimalX, centerY - (7 * decimalHeight) / 2);
+        display->print(decimalPart);
+    }
+    const int rightWidth = SCREEN_WIDTH - (decimalX + 2 * charWidth);
+
+    // Collapse the previous reading into dashes, then expand zero in its place.
+    const uint32_t resetAge = clearedTimerMs ? millis() - timerResetStart : timerResetDuration;
+    const bool timerBars = resetAge >= 100 && resetAge < 220;
+    const bool compressed = resetAge >= 40 && resetAge < 280;
+    const int timerHeight = compressed ? 1 : 2;
+    const int timerY = compressed ? 4 : 0;
+    const uint32_t elapsedMs = resetAge < 100 ? clearedTimerMs : getElapsedTime();
+    const unsigned long seconds = elapsedMs / 1000;
+    const unsigned long minutes = seconds / 60;
+    // Five-digit minutes and a wide weight can need the entire row.
+    const int iconWidth = (minutes >= 10000 && rightWidth < 56) ? 0 : 10;
+    const int timerRight = SCREEN_WIDTH - iconWidth;
+    if (iconWidth) {
+        const int faceX = SCREEN_WIDTH - 5;
+        display->drawCircle(faceX, 8, 4, SSD1306_WHITE);
+        display->drawFastHLine(faceX - 1, 2, 3, SSD1306_WHITE);
+        display->drawPixel(faceX, 3, SSD1306_WHITE);
+        display->drawLine(faceX, 8, faceX + 2, 6, SSD1306_WHITE);
+    }
+
+    // Show elapsed tenths until the full first minute, then whole m:ss.
+    if (timerBars) {
+        display->fillRect(timerRight - 4 * charWidth, 6, 10, 3, SSD1306_WHITE);
+        display->drawPixel(timerRight - 2 * charWidth + 2, 9, SSD1306_WHITE);
+        display->fillRect(timerRight - charWidth, 7, 5, 2, SSD1306_WHITE);
+    } else if (seconds < 60) {
+        const int timerPointX = timerRight - 2 * charWidth;
+        const int secondsWidth = (seconds < 10 ? 1 : 2) * 2 * charWidth;
+        display->setTextSize(2, timerHeight);
+        display->setCursor(timerPointX - secondsWidth, timerY);
+        display->print(seconds);
+        display->setTextSize(1);
+        display->setCursor(timerPointX, compressed ? 4 : 7);
+        display->print('.');
+        display->print((elapsedMs / 100) % 10);
+    } else {
+        // A four-pixel colon keeps 1:00 full size even beside a wide weight.
+        const int digits = String(minutes).length() + 2;
+        const int available = rightWidth - iconWidth;
+        const int scaleX = digits * 2 * charWidth + 4 <= available ? 2 : 1;
+        const int colonX = timerRight - 2 * scaleX * charWidth - 4;
+        display->setTextSize(scaleX, timerHeight);
+        display->setCursor(timerRight - digits * scaleX * charWidth - 4, timerY);
+        display->print(minutes);
+        display->fillRect(colonX, 4, 2, 2, SSD1306_WHITE);
+        display->fillRect(colonX, 10, 2, 2, SSD1306_WHITE);
+        display->setCursor(colonX + 4, timerY);
+        if (seconds % 60 < 10) display->print('0');
+        display->print(seconds % 60);
+    }
+
+    // Get the current flow rate in grams per second.
     float currentFlowRate = 0.0;
     if (flowRatePtr != nullptr) {
         currentFlowRate = flowRatePtr->getFlowRate();
@@ -909,33 +881,26 @@ void Display::showWeightWithFlowAndTimer(float weight) {
         flowDecimal = 0;
     }
     
-    // Only narrow the flow digits when a wide or negative reading would
-    // touch the weight. The decimal point, tenth and F each use one cell.
+    // Stack g/s above the decimal and tenth in the same three cells
+    // so wide or negative readings retain their space beside the weight.
     String flowIntStr = String(flowInteger);
     if (flowNegative) flowIntStr = "-" + flowIntStr;
     const int flowDigits = flowIntStr.length();
     const int flowScaleX = (2 * flowDigits + 3) * charWidth <= rightWidth ? 2 : 1;
     const int flowIntWidth = flowDigits * flowScaleX * charWidth;
-    const int flowLabelX = SCREEN_WIDTH - charWidth;
-    const int flowStartX = flowLabelX - flowIntWidth - 2 * charWidth;
+    const int flowLabelX = SCREEN_WIDTH - 3 * charWidth;
+    const int flowStartX = flowLabelX - flowIntWidth;
 
     display->setTextSize(flowScaleX, 2);
     display->setCursor(flowStartX, 16); // Below timer
     display->print(flowIntStr);
     
-    // Draw flow rate decimal point (size 1)
     display->setTextSize(1);
-    display->setCursor(flowStartX + flowIntWidth, 23); // Aligned with size 2 baseline
-    display->print(".");
-    
-    // Draw flow rate decimal digit (size 1)
-    display->setCursor(flowStartX + flowIntWidth + charWidth, 23);
-    display->print(String(flowDecimal));
-    
-    // Draw "F" label at far right (size 1)
-    display->setTextSize(1);
-    display->setCursor(flowLabelX, 16); // Far right position, below timer
-    display->print("F");
+    display->setCursor(flowLabelX, 16);
+    display->print("g/s");
+    display->setCursor(flowLabelX, 24);
+    display->print('.');
+    display->print(flowDecimal);
 
     // The classic digits and percent sign occupy seven lit rows.
     if (showBattery) drawBatteryStatus(SCREEN_HEIGHT - 7);
@@ -945,6 +910,7 @@ void Display::showWeightWithFlowAndTimer(float weight) {
 
 // Timer management methods
 void Display::startTimer() {
+    clearedTimerMs = 0;
     if (powerManagerPtr) powerManagerPtr->notifyActivity();
     if (!timerRunning) {
         // Fresh start
@@ -984,6 +950,10 @@ void Display::stopTimer() {
 
 void Display::resetTimer() {
     if (powerManagerPtr) powerManagerPtr->notifyActivity();
+    if (displayConnected && timerRunning) {
+        clearedTimerMs = getElapsedTime();
+        timerResetStart = millis();
+    }
     timerStartTime = 0;
     timerPausedTime = 0;
     timerRunning = false;
@@ -1018,62 +988,41 @@ void Display::showStatusPage() {
     display->clearDisplay();
     display->setTextColor(SSD1306_WHITE);
     
-    // Top line: Battery %, Scale icon, BLE icon
     display->setTextSize(1);
-    
-    // Battery percentage (left) - without "BAT:" prefix
-    if (batteryPtr && batteryPtr->hasDivider()) {
-        int batteryPercent = batteryPtr->getBatteryPercentage();
-        display->setCursor(0, 0);
-        display->print(batteryPercent);
-        display->print("%");
-    } else {
-        display->setCursor(0, 0);
-        display->print("N/A");
-    }
-    
-    // Scale status (center) - HX711 text with rectangle border when connected
-    bool scaleConnected = (scalePtr != nullptr && scalePtr->isHX711Connected());
-    display->setCursor(50, 0);
+
+    // The built-in font has no check mark. Draw both symbols at 8x7.
+    static const uint8_t check[] PROGMEM = {0x01, 0x03, 0x06, 0x8C, 0xD8, 0x70, 0x20};
+    static const uint8_t cross[] PROGMEM = {0xC6, 0xEE, 0x7C, 0x38, 0x7C, 0xEE, 0xC6};
+    display->setCursor(0, 0);
     display->print("HX711");
-    if (scaleConnected) {
-        // Draw rectangle around "HX711" when connected (with proper spacing)
-        display->drawRect(48, -1, 34, 10, SSD1306_WHITE); // Rectangle around "HX711"
-    }
-    
-    // Bluetooth status (right) - BT text with rectangle border when connected
-    display->setCursor(110, 0);
+    display->drawBitmap(32, 0, scalePtr && scalePtr->hasRecentHX711Reading() ? check : cross,
+                        8, 7, SSD1306_WHITE);
+    display->setCursor(105, 0);
     display->print("BT");
-    if (bluetoothPtr != nullptr && bluetoothPtr->isConnected()) {
-        // Draw rectangle around "BT" when connected (with proper spacing)
-        display->drawRect(108, -1, 16, 10, SSD1306_WHITE); // Rectangle around "BT"
-    }
-    
-    // Bottom line: WiFi mode and IP address (moved to very bottom)
-    display->setTextSize(1);
-    
-    // Check WiFi power state first
-    if (!isWiFiEnabled()) {
-        display->setCursor(0, 24);  // Bottom of 32-pixel display
+    display->drawBitmap(119, 0, bluetoothPtr && bluetoothPtr->isConnected() ? check : cross,
+                        8, 7, SSD1306_WHITE);
+
+    display->setCursor(0, 24);
+    const auto mode = WiFi.getMode();
+    if (!isWiFiEnabled() || mode == WIFI_OFF) {
         display->print("WiFi: OFF");
     } else if (WiFi.status() == WL_CONNECTED) {
-        display->setCursor(0, 24);  // Bottom of 32-pixel display
         display->print("STA: ");
         display->print(WiFi.localIP().toString());
-    } else {
-        // AP mode is active
-        display->setCursor(0, 24);  // Bottom of 32-pixel display
+    } else if (mode == WIFI_AP || mode == WIFI_AP_STA) {
         display->print("AP: ");
         display->print(WiFi.softAPIP().toString());
+    } else {
+        display->print("WiFi: Not connected");
     }
-    
+
     present();
 }
 
 void Display::toggleStatusPage() {
+    clearMessageState();
     showingStatusPage = !showingStatusPage;
     if (showingStatusPage) {
-        statusPageStartTime = millis();
         Serial.println("Showing status page");
     } else {
         Serial.println("Returning to main display");

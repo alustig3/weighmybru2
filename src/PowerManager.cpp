@@ -1,5 +1,6 @@
 #include "PowerManager.h"
 #include "Display.h"
+#include "WiFiManager.h"
 #include "BoardConfig.h"
 #include <driver/rtc_io.h>
 
@@ -17,13 +18,13 @@ PowerManager::PowerManager(uint8_t sleepTouchPin, Display* display)
 }
 
 void PowerManager::begin() {
-    rtc_gpio_deinit((gpio_num_t)sleepTouchPin);
     Preferences prefs;
     if (prefs.begin("timer", true)) {
         const unsigned tenths = prefs.getUInt("startTenths", 20);
         if (tenths >= 1 && tenths <= 10000) timerTrigger.setThreshold(tenths / 10.0f);
         prefs.end();
     }
+    rtc_gpio_deinit((gpio_num_t)sleepTouchPin);
     pinMode(sleepTouchPin, BUTTON_INPUT_MODE);
     if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) {
         if (waitingForRelease) {
@@ -42,7 +43,7 @@ void PowerManager::update(bool tarePressed) {
     }
     unsigned long currentTime = millis();
     if (activityPending.exchange(false) || tarePressed || currentSleepTouchState ||
-        (displayPtr && displayPtr->isTimerRunning())) {
+        (displayPtr && (displayPtr->isTimerRunning() || displayPtr->isStatusPageActive()))) {
         idle.reset();
     }
     if (autoCountdown && (!_autoSleepEnabled || !idle.sleepDue(currentTime, _autoSleepTime))) {
@@ -95,6 +96,11 @@ void PowerManager::update(bool tarePressed) {
                     if (displayPtr != nullptr) {
                         displayPtr->showSleepCancelledMessage();
                     }
+                } else if (displayPtr && displayPtr->isStatusPageActive()) {
+                    // Consume the whole press, even if B closes the page before release.
+                    longPressDetected = true;
+                    toggleWiFi();
+                    displayPtr->showWiFiStatusMessage(isWiFiEnabled());
                 } else if (!cancelledRecently) {
                     // Handle timer control
                     touchStartTime = currentTime;
@@ -119,7 +125,7 @@ void PowerManager::update(bool tarePressed) {
     }
     
     // Check for long press (1 second) for sleep functionality
-    if (currentSleepTouchState && !longPressDetected && !sleepCountdownActive && !cancelledRecently) {
+    if (currentSleepTouchState && lastSleepTouchState && !longPressDetected && !sleepCountdownActive && !cancelledRecently) {
         if (currentTime - touchStartTime >= 1000) {
             longPressDetected = true;
             Serial.println("Sleep control executed");
@@ -236,12 +242,6 @@ void PowerManager::handleTimerControl() {
     }
 }
 
-void PowerManager::notifyWeight(float weight, bool tarePending) {
-    idle.sample(millis(), weight, _autoSleepDrift);
-
-    const bool canStart = displayPtr && displayPtr->isTimerIdle() && !tarePending &&
-                          !lastSleepTouchState && (!sleepCountdownActive || autoCountdown);
-    if (timerTrigger.sample(weight, canStart)) {
 bool PowerManager::saveTimerThreshold(unsigned tenths) {
     if (tenths < 1 || tenths > 10000) return false;
     Preferences prefs;
@@ -252,6 +252,12 @@ bool PowerManager::saveTimerThreshold(unsigned tenths) {
     return saved;
 }
 
+void PowerManager::notifyWeight(float weight, bool tarePending) {
+    idle.sample(millis(), weight, _autoSleepDrift);
+
+    const bool canStart = displayPtr && displayPtr->isTimerIdle() && !tarePending &&
+                          !lastSleepTouchState && (!sleepCountdownActive || autoCountdown);
+    if (timerTrigger.sample(weight, canStart)) {
         // Weight alone must never switch on a paired StopMyBru relay.
         displayPtr->startTimer();
         Serial.printf("Timer auto-started at %.2f g\n", weight);

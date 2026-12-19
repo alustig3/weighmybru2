@@ -245,7 +245,7 @@ void setupWiFi(void (*onStarted)(), void (*onStopping)()) {
     if (isWiFiEnabled()) {
         startWiFi();
     } else {
-        Serial.println("WiFi off. Hold tare for 5 seconds to enable.");
+        Serial.println("WiFi off. Double-click Tare (left), then press Timer (right) to enable.");
     }
 }
 

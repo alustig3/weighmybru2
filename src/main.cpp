@@ -172,8 +172,8 @@ void loop() {
   batteryMonitor.update();
   checkBattery();
   
-  // Update display less frequently for power saving
-  if (millis() - lastDisplayUpdate >= 100) { // Reduced display refresh rate to 10Hz
+  // Keep the normal 10 Hz refresh except during tare and timer animations.
+  if (millis() - lastDisplayUpdate >= (oledDisplay.isAnimating() ? 30 : 100)) {
     oledDisplay.update();
     lastDisplayUpdate = millis();
   }

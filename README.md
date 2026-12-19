@@ -35,6 +35,28 @@ The documentation, build video guide, flashing software etc. can be found on the
 - Adjustable decimal point readings
 - Different modes for to cater for espresso and pour-overs
 
+## Scale buttons by screen
+
+**A** is the left button (Tare, GPIO3). **B** is the right button (Timer / Sleep, GPIO4). Both the XIAO and SuperMini use these controls. If a gesture appears in both columns, use either button.
+
+| Screen or state | Left (A) | Right (B) | Action |
+| --- | --- | --- | --- |
+| Home (weight and timer) | Tap | — | Reset the timer and zero the scale. Dashes appear while taring. Wait for 0.0 before pouring. |
+| Home | Double-tap | — | Open Status without taring. Check the HX711, Bluetooth connection, and Wi-Fi status or IP address. |
+| Home | Hold for 0.5 s or longer | — | No action. Release and tap to tare. |
+| Home, timer idle | — | Tap | Start the timer and send the ON command to a paired StopMyBru relay. |
+| Home, timer running | — | Tap | Pause the timer and send the relay OFF command. |
+| Home, timer paused | — | Tap | Reset the timer to zero and send the relay OFF command. Tap again to start a new timer. |
+| Home, any timer state | — | Hold for 1 s | Start the 4-second sleep countdown. |
+| Status | Press and release | — | Return to Home without taring. |
+| Status | — | Press | Toggle Wi-Fi on or off. Holding B here won’t start the sleep countdown. |
+| Screen dimmed | Press | Press | Restore brightness. The button still performs its usual action. |
+| Manual sleep countdown | — | Release, then tap again | Cancel sleep. |
+| Automatic sleep countdown | Press | Press | Cancel sleep. B leaves the timer alone. A still performs its usual action. |
+| Deep sleep | — | Tap | Wake the scale without starting the timer. If B was held through shutdown, release it first. |
+| Startup or wake | Hold during boot | — | **Clear saved Wi-Fi credentials.** |
+
+For a double-tap, press A again within 350 ms of the first release. For a single tap, the scale waits about 1.5 seconds after release before zeroing. The scale stays awake while Status is open or the timer is running.
 
 ## XIAO ESP32S3 battery operation
 
@@ -42,9 +64,8 @@ The `esp32s3-xiao` build starts weighing and advertising over Bluetooth with Wi-
 
 - **[Tactile switches](docs/xiao-wiring.svg)** — Connect normally open momentary switches from D2 (left, Tare) to GND and D3 (right, Timer / Sleep) to GND. Both inputs use internal pull-ups and read LOW when pressed. Leave 3V3 off the switches.
 - **Automatic timer** — The timer starts when the weight rises above 2 g. To time a pour, put the empty cup on the scale, tap Tare, and wait for zero. Tap Timer to pause and again to reset. Resetting with weight still on the scale waits for a new crossing above 2 g. Automatic starts do not switch on the StopMyBru relay.
-- **Wi-Fi** — After startup, hold Tare (D2 / GPIO3) for 5 seconds to toggle Wi-Fi. Holding it during boot clears credentials. With no saved network, join `WeighMyBru-AP` and open `http://192.168.4.1`. Wi-Fi and StopMyBru use the same radio. Turning on Wi-Fi lasts until sleep, reset, or another long press. If older firmware saved Wi-Fi as on, turn it off once to use this behavior.
+- **Wi-Fi** — Use the [Status screen](#scale-buttons-by-screen) to turn on Wi-Fi. With no saved network, join `WeighMyBru-AP` and open `http://192.168.4.1`. Wi-Fi and StopMyBru use the same radio. Turning on Wi-Fi lasts until sleep, reset, or you toggle it off. If older firmware saved Wi-Fi as on, turn it off once to use this behavior.
 - **Display** — The OLED dims after 30 seconds. A 0.2 g change, a button press, or starting the brew timer restores normal contrast.
-- **Sleep** — Hold Timer (D3 / GPIO4) for 1 second to start the countdown. Tap it again to cancel. Tap once to wake. A held button must be released before a new press can wake the scale.
 - **Auto Sleep** — Defaults to 5 minutes with a 1 g drift allowance when an HX711, OLED, or battery divider is detected. A bare USB board stays awake by default. Change these settings on the web settings page. A running brew timer keeps the scale awake. Significant weight changes or using the controls during an automatic countdown cancel it.
 - **Battery** — The voltage input expects a 1:1 divider on D8 / GPIO7. Without one the firmware skips battery shutdown. With one, it checks for a reading below 3.2 V before radio startup and for five consecutive low filtered readings during operation. Verify the voltage on the calibration page against a meter.
 

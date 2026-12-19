@@ -24,12 +24,17 @@ public:
     void showSleepMessage(); // Show initial sleep message with big/small text format
     void showGoingToSleepMessage(); // Show "Touch To / Wake Up" message like WeighMyBru Ready
     void showSleepCancelledMessage(); // Show "Sleep / Cancelled" message like WeighMyBru Ready
-    void showTaringMessage(); // Show "Taring..." message like WeighMyBru Ready
-    void showTaredMessage(); // Show "Tared!" message like WeighMyBru Ready
+    void showTareBars();
+    void tareFromPage(uint8_t samples);
+    void animateTareComplete();
+    bool isAnimating() const {
+        return tarePhase == TarePhase::Collapse || tarePhase == TarePhase::Expand || clearedTimerMs != 0;
+    }
     void showWiFiStatusMessage(bool isEnabled); // Show WiFi status message like WeighMyBru Ready
     void clearMessageState(); // Clear message state to return to weight display
     void showIPAddresses(); // Show startup ready message
-    void showStatusPage(); // Show status page with battery, BLE, WiFi, and scale status
+    void showStatusPage(); // Show status page with BLE, WiFi, and scale status
+    bool isStatusPageActive() const { return displayConnected && showingStatusPage; }
     void toggleStatusPage(); // Toggle between main display and status page
     void clear();
     void powerOff(); // Display off + charge pump off (for deep sleep)
@@ -78,12 +83,19 @@ private:
     static const uint8_t OLED_RESET = -1; // Reset pin not used
     static const uint8_t SCREEN_ADDRESS = 0x3C; // Common I2C address for SSD1306
     
+    enum class TarePhase { Idle, Collapse, Bars, Expand };
+    TarePhase tarePhase = TarePhase::Idle;
+    uint32_t tareAnimationStart = 0;
+    float tareStartWeight = 0.0f;
     unsigned long messageStartTime;
     int messageDuration; // Store the duration for each message
     bool showingMessage;
     String currentMessage;
     
     // Timer system
+    uint32_t clearedTimerMs = 0; // Display-only snapshot during reset
+    uint32_t timerResetStart = 0;
+    static constexpr uint32_t timerResetDuration = 320;
     unsigned long timerStartTime;
     unsigned long timerPausedTime;
     bool timerRunning;
@@ -92,8 +104,6 @@ private:
     
     // Status page system
     bool showingStatusPage;
-    unsigned long statusPageStartTime;
-    static const unsigned long STATUS_PAGE_TIMEOUT = 10000; // 10 seconds timeout
     
     void drawWeight(float weight);
     void showWeightWithFlowAndTimer(float weight); // Main display showing weight, flow rate, and timer

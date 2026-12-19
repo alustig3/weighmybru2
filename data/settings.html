@@ -38,7 +38,7 @@
       <!-- WiFi Power Management -->
       <div class="mb-6 p-4 bg-black-hover rounded">
         <h3 class="text-lg font-semibold mb-3">WiFi Power Management</h3>
-        <p class="text-sm text-gray-400 mb-3">Turn off WiFi to save battery. To turn WiFi back on, hold Tare for 5 seconds.</p>
+        <p class="text-sm text-gray-400 mb-3">Turn off WiFi to save battery. To turn WiFi back on, double-click Tare (A), then press Timer (B).</p>
         <button type="button" onclick="turnOffWiFi()" class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded mr-2">Turn Off WiFi</button>
         <span id="wifiStatus" class="text-gray-400"></span>
       </div>
@@ -304,7 +304,7 @@
 
     // WiFi Power Management Functions
     async function turnOffWiFi() {
-      if (confirm('Turn off WiFi? You will need to hold Tare for 5 seconds to turn it back on.')) {
+      if (confirm('Turn off WiFi? You will need to double-click Tare (A), then press Timer (B) to turn it back on.')) {
         try {
           const response = await fetch('/api/wifi-enable', {
             method: 'POST',
@@ -312,7 +312,7 @@
             body: 'enabled=false'
           });
           const result = await response.text();
-          document.getElementById('message').textContent = result + ' - WiFi is now off. Hold Tare for 5 seconds to turn it back on.';
+          document.getElementById('message').textContent = result + ' - WiFi is now off. Double-click Tare (A), then press Timer (B) to turn it back on.';
         } catch (error) {
           console.error('Error turning off WiFi:', error);
           document.getElementById('message').textContent = 'Error turning off WiFi';
