@@ -69,6 +69,23 @@ The `esp32s3-xiao` build starts weighing and advertising over Bluetooth with Wi-
 - **Auto Sleep** — Defaults to 5 minutes with a 1 g drift allowance when an HX711, OLED, or battery divider is detected. A bare USB board stays awake by default. Change these settings on the web settings page. A running brew timer keeps the scale awake. Significant weight changes or using the controls during an automatic countdown cancel it.
 - **Battery** — The voltage input expects a 1:1 divider on D8 / GPIO7. Without one the firmware skips battery shutdown. With one, it checks for a reading below 3.2 V before radio startup and for five consecutive low filtered readings during operation. Verify the voltage on the calibration page against a meter.
 
+### XIAO setup over USB
+
+Wake the scale and close other serial monitors. From the project directory, install pyserial and run the helper with Python 3.
+
+```sh
+python -m pip install pyserial
+python usb_setup.py
+```
+
+The helper automatically selects a single ESP32 USB Serial/JTAG device. To select a specific board, run `python -m serial.tools.list_ports` and pass the port name to `python usb_setup.py <port>`.
+
+- Enter `status` to read the weight, calibration factor, Wi-Fi mode and IP.
+- Enter `wifi on` to use the saved network or start the open setup network. Enter `join` to connect directly to a 2.4 GHz network. The helper prompts for the name and hides the password. The scale saves credentials after a successful connection. Open the returned IP over HTTP from the same network.
+- To check weak reception, enter `wifi scan` while the setup network is active with no clients. It reports the number of nearby 2.4 GHz networks and the strongest signal in dBm. A less negative reading means stronger reception. Use `wifi channel 1`, `wifi channel 6` or `wifi channel 11` to test another channel for this session.
+- To calibrate, empty the platform, enter `tare`, then place a known mass on the scale and wait for it to settle. For a 100 g mass, enter `calibrate 100`. This replaces the saved factor. Check the result with `status`.
+- Enter `quit` to close the console. Wi-Fi stays active until sleep, reset or `wifi off`.
+
 ### Checking power on an assembled scale
 
 Measure current at the battery with USB disconnected. Record the current with the screen active, after dimming, with Wi-Fi enabled, and in deep sleep. Check GPIO6 (D5) is high during sleep. Measure the voltage between E+ and E− on the HX711 module. If excitation stays on, check whether the bridge is wired to a permanent supply. After wake, verify tare and a known weight, then confirm the Bluetooth client reconnects.
