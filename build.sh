@@ -120,9 +120,7 @@ setup_version() {
 setup_build_flags() {
     export PLATFORMIO_BUILD_FLAGS="\
         -DWEIGHMYBRU_BUILD_NUMBER=$BUILD_NUMBER \
-        -DWEIGHMYBRU_COMMIT_HASH=\\\"$COMMIT_HASH\\\" \
-        -DWEIGHMYBRU_BUILD_DATE=\\\"$BUILD_DATE\\\" \
-        -DWEIGHMYBRU_BUILD_TIME=\\\"$BUILD_TIME\\\""
+        -DWEIGHMYBRU_COMMIT_HASH=\\\"$COMMIT_HASH\\\""
     
     print_step "Build flags: $PLATFORMIO_BUILD_FLAGS"
 }

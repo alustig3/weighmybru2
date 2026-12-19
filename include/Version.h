@@ -9,11 +9,11 @@
 
 // Automatic build info (filled by build system)
 #ifndef WEIGHMYBRU_BUILD_NUMBER
-#define WEIGHMYBRU_BUILD_NUMBER 0
+#define WEIGHMYBRU_BUILD_NUMBER 1
 #endif
 
 #ifndef WEIGHMYBRU_COMMIT_HASH
-#define WEIGHMYBRU_COMMIT_HASH "unknown"
+#define WEIGHMYBRU_COMMIT_HASH "dev"
 #endif
 
 // Helper macros for string conversion
