@@ -217,7 +217,7 @@ generate_manifest() {
         },
         {
           "path": "weighmybru-${board_suffix}-v${VERSION}-littlefs.bin",
-          "offset": 2686976
+          "offset": 3211264
         }
       ]
     }
