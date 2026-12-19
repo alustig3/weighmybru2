@@ -20,11 +20,20 @@
 // Pin definitions (currently identical for both boards)
 #define HX711_DATA_PIN      5   // GPIO5 - HX711 Data pin
 #define HX711_CLOCK_PIN     6   // GPIO6 - HX711 Clock pin  
-#define TOUCH_TARE_PIN      4   // GPIO4 - Touch sensor for tare (T0)
-#define TOUCH_SLEEP_PIN     3   // GPIO3 - Touch sensor for sleep functionality
+#define TOUCH_TARE_PIN      3   // Left - tare / status
+#define TOUCH_SLEEP_PIN     4   // Right - timer / sleep / wake
 #define BATTERY_PIN         7   // GPIO7 - Battery voltage monitoring (ADC1_CH6)
 #define I2C_SDA_PIN         8   // GPIO8 - I2C Data pin for display
 #define I2C_SCL_PIN         9   // GPIO9 - I2C Clock pin for display
+
+// XIAO uses normally-open switches to ground. SuperMini uses active-high modules.
+#ifdef BOARD_TYPE_XIAO
+  #define BUTTON_INPUT_MODE INPUT_PULLUP
+  #define BUTTON_PRESSED_LEVEL LOW
+#else
+  #define BUTTON_INPUT_MODE INPUT_PULLDOWN
+  #define BUTTON_PRESSED_LEVEL HIGH
+#endif
 
 // Board-specific configurations
 #ifdef BOARD_TYPE_SUPERMINI

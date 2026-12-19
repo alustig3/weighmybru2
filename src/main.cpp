@@ -69,10 +69,10 @@ void setup() {
   // Link scale and flow rate for tare operation coordination
   scale.setFlowRatePtr(&flowRate);
   
-  // Check for factory reset request (hold touch pin during boot)
-  pinMode(touchPin, INPUT_PULLDOWN);
-  if (digitalRead(touchPin) == HIGH) {
-    Serial.println("FACTORY RESET: Touch pin held during boot - clearing WiFi credentials");
+  // Use the same tare polarity at boot and during normal operation.
+  touchSensor.begin();
+  if (touchSensor.isTouched()) {
+    Serial.println("FACTORY RESET: Tare held during boot - clearing WiFi credentials");
     clearWiFiCredentials();
     delay(1000);
   }
@@ -97,7 +97,6 @@ void setup() {
     bluetoothScale.setScale(&scale);
   }
   
-  touchSensor.begin();
   touchSensor.setDisplay(&oledDisplay);
   touchSensor.setFlowRate(&flowRate);
 

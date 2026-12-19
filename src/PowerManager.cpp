@@ -18,7 +18,7 @@ PowerManager::PowerManager(uint8_t sleepTouchPin, Display* display)
 
 void PowerManager::begin() {
     rtc_gpio_deinit((gpio_num_t)sleepTouchPin);
-    pinMode(sleepTouchPin, INPUT_PULLDOWN);
+    pinMode(sleepTouchPin, BUTTON_INPUT_MODE);
     if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) {
         if (waitingForRelease) {
             delay(30); // Debounce before re-arming. Keep the HX711 held off.
@@ -156,10 +156,17 @@ void PowerManager::enterDeepSleep(bool showMessage) {
 
 void PowerManager::sleepUntilButtonChange() {
     const auto pin = (gpio_num_t)sleepTouchPin;
-    waitingForRelease = digitalRead(sleepTouchPin) == HIGH;
-    ESP_ERROR_CHECK(rtc_gpio_pullup_dis(pin));
-    ESP_ERROR_CHECK(rtc_gpio_pulldown_en(pin));
-    ESP_ERROR_CHECK(esp_sleep_enable_ext0_wakeup(pin, waitingForRelease ? 0 : 1));
+    waitingForRelease = isSleepTouchPressed();
+    // Keep the button biased to its idle level while the digital GPIO is off.
+    if (BUTTON_PRESSED_LEVEL == LOW) {
+        ESP_ERROR_CHECK(rtc_gpio_pulldown_dis(pin));
+        ESP_ERROR_CHECK(rtc_gpio_pullup_en(pin));
+    } else {
+        ESP_ERROR_CHECK(rtc_gpio_pullup_dis(pin));
+        ESP_ERROR_CHECK(rtc_gpio_pulldown_en(pin));
+    }
+    const int wakeLevel = waitingForRelease ? !BUTTON_PRESSED_LEVEL : BUTTON_PRESSED_LEVEL;
+    ESP_ERROR_CHECK(esp_sleep_enable_ext0_wakeup(pin, wakeLevel));
     Serial.printf("Deep sleep: GPIO%d wake on %s\n", sleepTouchPin,
                   waitingForRelease ? "release" : "press");
     Serial.flush();
@@ -172,17 +179,7 @@ void PowerManager::setSleepTouchThreshold(uint16_t threshold) {
 }
 
 bool PowerManager::isSleepTouchPressed() {
-    // For digital touch sensor modules, check if the pin is HIGH
-    bool pressed = digitalRead(sleepTouchPin) == HIGH;
-    
-    // Debug: log unexpected HIGH readings when no sensor should be connected
-    static unsigned long lastDebugTime = 0;
-    if (pressed && millis() - lastDebugTime > 5000) { // Log every 5 seconds max
-        Serial.println("DEBUG: Sleep touch pin GPIO" + String(sleepTouchPin) + " reading HIGH - check for floating pin or connected sensor");
-        lastDebugTime = millis();
-    }
-    
-    return pressed;
+    return digitalRead(sleepTouchPin) == BUTTON_PRESSED_LEVEL;
 }
 
 void PowerManager::setDisplay(Display* display) {

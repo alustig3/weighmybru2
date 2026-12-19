@@ -1,3 +1,4 @@
+#include "BoardConfig.h"
 #include "TouchSensor.h"
 #include "Scale.h"
 #include "Display.h"
@@ -11,10 +12,7 @@ TouchSensor::TouchSensor(uint8_t touchPin, Scale* scale)
 }
 
 void TouchSensor::begin() {
-    // Set up the pin as digital input with pull-down resistor for the touch sensor module
-    // This prevents false triggers when no touch sensor is connected
-    pinMode(touchPin, INPUT_PULLDOWN);
-    Serial.println("Digital touch sensor initialized on pin " + String(touchPin) + " with pull-down resistor");
+    pinMode(touchPin, BUTTON_INPUT_MODE);
 }
 
 void TouchSensor::update() {
@@ -75,23 +73,11 @@ void TouchSensor::setTouchThreshold(uint16_t threshold) {
 }
 
 uint16_t TouchSensor::getTouchValue() {
-    // For digital touch sensor modules, return the digital state as 0 or 1
-    return digitalRead(touchPin) ? 1 : 0;
+    return isTouched() ? 1 : 0;
 }
 
 bool TouchSensor::isTouched() {
-    // For digital touch sensor modules, check if the pin is HIGH
-    // Most touch sensor modules output HIGH when touched
-    bool touched = digitalRead(touchPin) == HIGH;
-    
-    // Debug: log unexpected HIGH readings when no sensor should be connected
-    static unsigned long lastDebugTime = 0;
-    if (touched && millis() - lastDebugTime > 5000) { // Log every 5 seconds max
-        Serial.println("DEBUG: Touch pin GPIO" + String(touchPin) + " reading HIGH - check for floating pin or connected sensor");
-        lastDebugTime = millis();
-    }
-    
-    return touched;
+    return digitalRead(touchPin) == BUTTON_PRESSED_LEVEL;
 }
 
 void TouchSensor::setDisplay(Display* display) {
