@@ -81,6 +81,18 @@ The `esp32s3-xiao` build starts weighing and advertising over Bluetooth with Wi-
 - **Auto Sleep** — Defaults to 5 minutes with a 1 g drift allowance when an HX711, OLED, or battery divider is detected. A bare USB board stays awake by default. Change these settings on the web settings page. A running brew timer keeps the scale awake. Significant weight changes or using the controls during an automatic countdown cancel it.
 - **Battery** — The voltage input expects a 1:1 divider on D8 / GPIO7. Without one the firmware skips battery shutdown. With one, it checks for a reading below 3.2 V before radio startup and for five consecutive low filtered readings during operation. Verify the voltage on the calibration page against a meter.
 
+### Charging indicator
+
+With USB-C power connected, check the **red LED on the XIAO**. [Seeed’s charging guide](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) describes these states.
+
+| Red LED | What it means |
+| --- | --- |
+| Flashing | The battery is charging. |
+| Turns off after charging | The connected battery is fully charged. |
+| Lights for about 30 seconds after plugging in, then turns off | No battery is connected. |
+
+An unlit LED alone doesn’t confirm a full charge. The OLED estimates battery percentage from voltage. The XIAO’s charger drives the red LED directly, so the firmware can’t read charging status through the scale’s existing wiring.
+
 ### XIAO USB configurator
 
 Open the [USB configurator](https://alustig3.github.io/weighmybru2/) in desktop Chrome with Web Serial enabled. For offline use, download [configurator.html](website/configurator.html) and open it locally. The page has no external dependencies and runs without a web server. Use the matching XIAO firmware. No filesystem upload is needed for this page.
