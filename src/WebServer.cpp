@@ -367,8 +367,7 @@ void setupWebServer(Scale &scale, FlowRate &flowRate, BluetoothScale &bluetoothS
 
   server.on("/api/wifi-creds", HTTP_GET, [](AsyncWebServerRequest *request) {
     String ssid = getStoredSSID();
-    String password = getStoredPassword();
-    String json = "{\"ssid\":\"" + ssid + "\",\"password\":\"" + password + "\"}";
+    String json = "{\"ssid\":\"" + ssid + "\"}";
     request->send(200, "application/json", json);
   });
 
@@ -584,7 +583,6 @@ void setupWebServer(Scale &scale, FlowRate &flowRate, BluetoothScale &bluetoothS
   server.on("/api/settings", HTTP_GET, [&powerManager](AsyncWebServerRequest *request) {
     // Get WiFi credentials (from cache)
     String ssid = getStoredSSID();
-    String password = getStoredPassword();
     
     // Get decimal setting (from cache)
     int decimals = getCachedDecimals();
@@ -592,7 +590,6 @@ void setupWebServer(Scale &scale, FlowRate &flowRate, BluetoothScale &bluetoothS
     // Combine into single JSON response including auto-sleep settings
     String json = "{";
     json += "\"ssid\":\"" + ssid + "\",";
-    json += "\"password\":\"" + password + "\",";
     json += "\"decimals\":" + String(decimals) + ",";
     json += "\"autoSleepEnabled\":" + String(powerManager.getAutoSleepEnabled() ? "true" : "false") + ",";
     json += "\"autoSleepTime\":" + String(powerManager.getAutoSleepTime()) + ",";
