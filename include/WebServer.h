@@ -13,5 +13,6 @@ extern float calibrationFactor;
 
 void setupWebServer(Scale &scale, FlowRate &flowRate, BluetoothScale &bluetoothScale, Display &display, BatteryMonitor &battery, SmbComms &smb, PowerManager &powerManager);
 void stopWebServer();
+void serviceWebTare(Display &display);
 
 #endif

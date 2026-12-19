@@ -1,4 +1,5 @@
 #include <ESPAsyncWebServer.h>
+#include <atomic>
 #include <LittleFS.h>
 #include "WebServer.h"
 #include "Scale.h"
@@ -54,6 +55,18 @@ void setCachedDecimals(int decimals) {
 }
 
 AsyncWebServer server(80);
+
+// Keep I2C and HX711 access on the Arduino loop, outside AsyncTCP callbacks.
+enum class WebTare { Idle, Requested, Running, Done };
+static std::atomic<WebTare> webTare{WebTare::Idle};
+
+void serviceWebTare(Display &display) {
+    if (webTare.load() != WebTare::Requested) return;
+    WebTare expected = WebTare::Requested;
+    if (!webTare.compare_exchange_strong(expected, WebTare::Running)) return;
+    display.tareFromPage(20);
+    webTare.store(WebTare::Done);
+}
 
 /*
  * API Endpoints for External Brewing Systems (e.g., GaggiMate):
@@ -307,15 +320,28 @@ void setupWebServer(Scale &scale, FlowRate &flowRate, BluetoothScale &bluetoothS
     request->send(200, "application/json", json);
   });
 
-  server.on("/api/tare", HTTP_POST, [&scale, &display, &flowRate](AsyncWebServerRequest *request){
-    scale.tare(20);
-    
-    // Reset timer when taring (prepare for fresh brew)
-    display.resetTimer();
-    
-    // Reset flow rate averaging for fresh brew measurement
-    flowRate.resetTimerAveraging();
-    
+  server.on("/api/tare", HTTP_POST, [&scale](AsyncWebServerRequest *request){
+    if (!scale.isHX711Connected()) {
+      request->send(503, "text/plain", "No load cell detected.");
+      return;
+    }
+    WebTare expected = WebTare::Idle;
+    if (!webTare.compare_exchange_strong(expected, WebTare::Requested)) {
+      request->send(409, "text/plain", "Tare already in progress.");
+      return;
+    }
+    const uint32_t started = millis();
+    while (webTare.load() != WebTare::Done) {
+      if (millis() - started > 1000) {
+        expected = WebTare::Requested;
+        if (webTare.compare_exchange_strong(expected, WebTare::Idle)) {
+          request->send(503, "text/plain", "Scale busy. Try again.");
+          return;
+        }
+      }
+      delay(10);
+    }
+    webTare.store(WebTare::Idle);
     request->send(200, "text/plain", "Scale tared! Timer and flow rate reset for fresh brew.");
   });
 

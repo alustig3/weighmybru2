@@ -135,6 +135,7 @@ void setup() {
 }
 
 void loop() {
+  serviceWebTare(oledDisplay);
   static unsigned long lastWeightUpdate = 0;
   static unsigned long lastDisplayUpdate = 0;
   
