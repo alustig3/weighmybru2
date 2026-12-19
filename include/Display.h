@@ -98,7 +98,7 @@ private:
     void showWeightWithFlowAndTimer(float weight); // Main display showing weight, flow rate, and timer
     void setupDisplay();
     void drawBluetoothStatus(); // Draw Bluetooth connection status icon
-    void drawBatteryStatus(); // Draw battery status with 3-segment indicator
+    void drawBatteryStatus(int16_t y);
 };
 
 #endif

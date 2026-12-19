@@ -62,6 +62,9 @@ bool Display::begin() {
     
     Serial.println("Display connected and initialized successfully");
     displayConnected = true;
+#ifdef BOARD_XIAO
+    display->setRotation(2); // OLED mounted 180 degrees from the default orientation.
+#endif
     setupDisplay();
     setBrightness(128);
     
@@ -699,40 +702,19 @@ void Display::drawBluetoothStatus() {
     }
 }
 
-void Display::drawBatteryStatus() {
-    // Return early if display is not connected or no battery monitor
-    if (!displayConnected || !batteryPtr || !batteryPtr->hasDivider()) {
-        return;
-    }
-    
-    // Get battery percentage and critical status
-    int batteryPercentage = batteryPtr->getBatteryPercentage();
-    bool isCritical = batteryPtr->isCriticalBattery();
-    
-    // Format percentage string
-    String percentStr = String(batteryPercentage) + "%";
-    
-    // Set small text size for percentage display
+void Display::drawBatteryStatus(int16_t y) {
+    if (!displayConnected || !batteryPtr || !batteryPtr->hasDivider()) return;
+
+    // The classic font leaves the first column of a leading 1 blank.
+    const int percent = batteryPtr->getBatteryPercentage();
+    const bool startsWithOne = percent == 1 || (percent >= 10 && percent < 20) || percent == 100;
+    const bool invert = batteryPtr->isCriticalBattery() && millis() % 1000 < 500;
     display->setTextSize(1);
-    
-    // For critical battery, make it flash (every 500ms)
-    if (isCritical && (millis() % 1000 < 500)) {
-        // Flash state - draw text with inverted colors (black text on white background)
-        int16_t x1, y1;
-        uint16_t textWidth, textHeight;
-        display->getTextBounds(percentStr, 0, 0, &x1, &y1, &textWidth, &textHeight);
-        
-        // Fill background white and draw black text
-        display->fillRect(0, 0, textWidth + 2, textHeight + 2, SSD1306_WHITE);
-        display->setTextColor(SSD1306_BLACK);
-        display->setCursor(1, 1);
-        display->print(percentStr);
-        display->setTextColor(SSD1306_WHITE); // Reset text color
-    } else {
-        // Normal percentage display in top-left corner
-        display->setCursor(0, 0);
-        display->print(percentStr);
-    }
+    display->setCursor(startsWithOne ? -1 : 0, y);
+    if (invert) display->setTextColor(SSD1306_BLACK, SSD1306_WHITE);
+    display->print(percent);
+    display->print('%');
+    display->setTextColor(SSD1306_WHITE);
 }
 
 void Display::drawWeight(float weight) {
@@ -802,7 +784,7 @@ void Display::drawWeight(float weight) {
     drawBluetoothStatus();
     
     // Draw battery status
-    drawBatteryStatus();
+    drawBatteryStatus(0);
     
     present();
 }
@@ -848,7 +830,9 @@ void Display::showWeightWithFlowAndTimer(float weight) {
     }
     
     // Reserve the same five pixels for the sign on both sides of zero.
-    const int weightY = 5;
+    // The tall digits use 21 lit rows. Leave the bottom eight for battery.
+    const bool showBattery = batteryPtr && batteryPtr->hasDivider();
+    const int weightY = showBattery ? 1 : 5;
     const int signWidth = 5;
     if (isNegative) {
         display->drawFastHLine(0, weightY + 9, 4, SSD1306_WHITE);
@@ -952,7 +936,10 @@ void Display::showWeightWithFlowAndTimer(float weight) {
     display->setTextSize(1);
     display->setCursor(flowLabelX, 16); // Far right position, below timer
     display->print("F");
-    
+
+    // The classic digits and percent sign occupy seven lit rows.
+    if (showBattery) drawBatteryStatus(SCREEN_HEIGHT - 7);
+
     present();
 }
 
