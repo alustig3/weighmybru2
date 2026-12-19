@@ -50,6 +50,9 @@ static void checkBattery() {
 }
 
 void setup() {
+#if defined(BOARD_TYPE_XIAO) && ARDUINO_USB_MODE
+  Serial.setTxBufferSize(1024);
+#endif
   Serial.begin(115200);
   powerManager.begin();
   
@@ -136,7 +139,103 @@ void setup() {
 }
 
 #ifdef BOARD_TYPE_XIAO
+// The configurator renews this short lease with its periodic status read.
+// A closed tab or unplugged cable stops streaming without a stop command.
+static bool streaming = false;
+static uint32_t lastStreamRequest = 0;
+
+static void streamWeight(float grams) {
+  if (!streaming) return;
+  if (millis() - lastStreamRequest >= 8000) {
+    streaming = false;
+    return;
+  }
+  static uint32_t sent = 0;
+  const uint32_t sample = scale.lastSampleTime();
+  if (sample == sent || !scale.hasRecentHX711Reading()) return;
+  sent = sample;
+  // One short frame per new HX711 sample. Never queue a backlog.
+  if (Serial.availableForWrite() >= 48) {
+    Serial.printf("\n~%lu,%.2f;\n", (unsigned long)sample, grams);
+  }
+}
+
+// USB requests use @<sequence>:<command> and one matching reply line.
+static String configRequest(const char *request) {
+  if (!isdigit(request[1])) return "#0:Invalid request";
+  char *end;
+  const unsigned long id = strtoul(request + 1, &end, 10);
+  if (*end != ':' || id > 999) return "#0:Invalid request";
+  const String prefix = "#" + String(id) + ":";
+  const char *cmd = end + 1;
+  powerManager.notifyActivity();
+  if (!strcmp(cmd, "live")) {
+    streaming = true;
+    lastStreamRequest = millis();
+  } else if (strcmp(cmd, "read")) {
+    unsigned a, b, c, d;
+    char extra;
+    if (!strncmp(cmd, "start", 5)) {
+      const unsigned long tenths = strtoul(cmd + 5, &end, 10);
+      if (*end || tenths < 1 || tenths > 10000) return prefix + "Use 0.1 to 1000 g.";
+      if (!powerManager.saveTimerThreshold(tenths)) return prefix + "Could not save timer setting.";
+    } else if (*cmd == 's' && sscanf(cmd, "s%u,%u,%u%c", &a, &b, &c, &extra) == 3 &&
+        a <= 1 && b >= 10 && b <= 86400 && c <= 1000) {
+      powerManager.setAutoSleepEnabled(a);
+      powerManager.setAutoSleepTime(b);
+      powerManager.setAutoSleepDrift(c / 10.0f);
+      powerManager.saveAutoSleepSettings();
+    } else if (*cmd == 'f' && sscanf(cmd, "f%u,%u,%u,%u%c", &a, &b, &c, &d, &extra) == 4 &&
+               a >= 5 && a <= 100 && b >= 500 && b <= 10000 &&
+               c >= 1 && c <= 10 && d >= 1 && d <= 10) {
+      scale.setBrewingThreshold(a / 100.0f);
+      scale.setStabilityTimeout(b);
+      scale.setMedianSamples(c);
+      scale.setAverageSamples(d);
+    } else if (!strcmp(cmd, "tare") || *cmd == 'c') {
+      if (!scale.hasRecentHX711Reading()) return prefix + "No recent load cell reading.";
+      if (*cmd == 't') {
+        oledDisplay.tareFromPage(20);
+      } else {
+        float grams = strtof(cmd + 1, &end);
+        if (*end || !isfinite(grams) || grams < 1 || grams > 10000)
+          return prefix + "Invalid reference mass.";
+        const long raw = scale.getRawValue();
+        if (!raw) return prefix + "Check the reference mass.";
+        scale.set_scale(raw / grams);
+      }
+    } else if (*cmd == 'v' && batteryMonitor.hasDivider()) {
+      float volts = strtof(cmd + 1, &end);
+      if (*end || !isfinite(volts) || volts < 2.5 || volts > 4.5)
+        return prefix + "Invalid voltage.";
+      batteryMonitor.calibrateVoltage(volts);
+    } else {
+      return prefix + "Invalid setting.";
+    }
+  }
+  char json[384];
+  snprintf(json, sizeof(json),
+    "{\"stream\":1,\"weight\":%.2f,\"factor\":%.6f,\"volts\":%.3f,\"percent\":%d,\"ready\":%d,"
+    "\"sleep\":%d,\"seconds\":%d,\"drift\":%.1f,\"threshold\":%.2f,\"timeout\":%lu,"
+    "\"timerStart\":%.1f,\"median\":%d,\"average\":%d,\"wifi\":%d}",
+    scale.getCurrentWeight(), scale.getCalibrationFactor(),
+    batteryMonitor.hasDivider() ? batteryMonitor.getBatteryVoltage() : 0.0f,
+    batteryMonitor.hasDivider() ? batteryMonitor.getBatteryPercentage() : -1,
+    scale.hasRecentHX711Reading(), powerManager.getAutoSleepEnabled(),
+    powerManager.getAutoSleepTime(), powerManager.getAutoSleepDrift(),
+    scale.getBrewingThreshold(), scale.getStabilityTimeout(), powerManager.timerThreshold(), scale.getMedianSamples(),
+    scale.getAverageSamples(), WiFi.getMode());
+  return prefix + json;
+}
+
 static void handleSetupCommand(char *line) {
+  if (*line == '@') {
+    // Keep the terminator in the same USB write as the response. A leading
+    // newline separates it from any truncated previous frame or log output.
+    String frame = "\n" + configRequest(line) + "\n";
+    Serial.write(reinterpret_cast<const uint8_t*>(frame.c_str()), frame.length());
+    return;
+  }
   powerManager.notifyActivity();
   if (!strcmp(line, "wifi on")) {
     enableWiFi();
@@ -251,14 +350,25 @@ static void pollSetupConsole() {
 void loop() {
 #ifdef BOARD_TYPE_XIAO
   pollSetupConsole();
+  const bool liveUSB = streaming;
+#else
+  const bool liveUSB = false;
 #endif
   serviceWebTare(oledDisplay);
   static unsigned long lastWeightUpdate = 0;
   static unsigned long lastDisplayUpdate = 0;
-  
-  // Update weight at reduced frequency for power optimization
-  if (millis() - lastWeightUpdate >= 50) { // Reduced from 20ms to 50ms (20Hz from 50Hz)
-    float weight = scale.getWeight();
+
+  // During a USB session check DOUT every loop. Only a fresh conversion
+  // produces a frame. Keep the normal cadence for flow and relay traffic.
+  const bool updateDue = millis() - lastWeightUpdate >= 50;
+  if (liveUSB || updateDue) {
+    const float sample = scale.getWeight();
+#ifdef BOARD_TYPE_XIAO
+    if (liveUSB) streamWeight(sample);
+#endif
+  }
+  if (updateDue) {
+    const float weight = scale.getCurrentWeight();
     flowRate.update(weight);
     // Broadcast live weight to StopMyBru relay module (no-op if not paired)
     smbComms.sendWeightUpdate(weight);
@@ -296,6 +406,5 @@ void loop() {
     lastDisplayUpdate = millis();
   }
   
-  // Increased delay for better power efficiency while maintaining responsiveness
-  delay(10); // Optimized delay: 10ms for good responsiveness with power savings
+  delay(liveUSB ? 1 : 10);
 }

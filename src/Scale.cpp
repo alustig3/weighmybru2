@@ -161,15 +161,6 @@ float Scale::getWeight() {
         return 0.0f;
     }
     
-    static unsigned long lastReadTime = 0;
-    unsigned long currentTime = millis();
-    
-    // Read at 50Hz (every 20ms) for good responsiveness
-    if (currentTime - lastReadTime < 20) {
-        return currentWeight;
-    }
-    lastReadTime = currentTime;
-
     // Check if HX711 is ready before attempting to read
     if (!hx711.is_ready()) {
         return currentWeight;  // Return last known value if not ready
@@ -182,6 +173,9 @@ float Scale::getWeight() {
         return currentWeight;
     }
     
+    const unsigned long currentTime = millis();
+    lastReadingTime = currentTime;
+
     // Initialize sample buffer on first valid reading
     if (!samplesInitialized) {
         initializeSamples(rawReading);

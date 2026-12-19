@@ -16,7 +16,11 @@ public:
     void saveCalibration(); // Save calibration factor to NVS
     void loadCalibration(); // Load calibration factor from NVS
     float getCalibrationFactor() const { return calibrationFactor; } // Getter for API
-    bool isHX711Connected() const { return isConnected; } // Check if HX711 is responding
+    bool isHX711Connected() const { return isConnected; } // Passed the startup probe
+    unsigned long lastSampleTime() const { return lastReadingTime; }
+    bool hasRecentHX711Reading() const {
+        return isConnected && samplesInitialized && millis() - lastReadingTime < 1000;
+    }
     
     // Filtering configuration - adjustable for different load cells
     void setBrewingThreshold(float threshold);
@@ -43,6 +47,7 @@ private:
     uint8_t clockPin;
     float calibrationFactor = 0.0f;
     float currentWeight;
+    unsigned long lastReadingTime = 0;
     bool isConnected = false;  // Track HX711 connection status
     class FlowRate* flowRatePtr = nullptr; // For pausing flow rate during tare
     
