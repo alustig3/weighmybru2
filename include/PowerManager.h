@@ -7,6 +7,7 @@
 #include <functional>
 #include <atomic>
 #include "IdleTracker.h"
+#include "TimerTrigger.h"
 
 class Display; // Forward declaration
 
@@ -25,15 +26,17 @@ public:
     
     // Timer control for TIME mode
     void handleTimerControl();
-    void resetTimerState(); // Reset timer state to sync with auto mode
 
     // Register callbacks that fire when the timer starts or stops
     // Used by main.cpp to forward events to SmbComms without a hard dependency
     void setRelayOnCallback(std::function<void()> cb)  { _relayOnCb  = cb; }
     void setRelayOffCallback(std::function<void()> cb) { _relayOffCb = cb; }
 
+    void notifyWeight(float weight, bool tarePending);
+    float timerThreshold() const { return timerTrigger.threshold(); }
+    bool saveTimerThreshold(unsigned tenths);
+
     // Auto-sleep feature
-    void notifyWeight(float weight);
     void loadAutoSleepSettings(bool defaultEnabled);
     void saveAutoSleepSettings();
     void setAutoSleepEnabled(bool enabled) { _autoSleepEnabled = enabled; }
@@ -57,13 +60,7 @@ private:
     bool cancelledRecently;
     unsigned long cancelTime;
     
-    // Timer control state
-    enum class TimerState {
-        STOPPED = 0,
-        RUNNING = 1,
-        PAUSED = 2
-    };
-    TimerState timerState;
+    TimerTrigger timerTrigger;
     unsigned long lastTimerControlTime;
     
     void handleSleepTouch();

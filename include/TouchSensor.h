@@ -15,6 +15,7 @@ public:
     void setTouchThreshold(uint16_t threshold);
     uint16_t getTouchValue();
     bool isTouched();
+    bool isTarePending() const { return delayedTarePending; }
     bool isPressed() const { return lastTouchState; }
     void setDisplay(Display* display); // Set display reference
     void setFlowRate(FlowRate* flowRate); // Set flow rate reference

@@ -144,8 +144,7 @@ void loop() {
     flowRate.update(weight);
     // Broadcast live weight to StopMyBru relay module (no-op if not paired)
     smbComms.sendWeightUpdate(weight);
-    // Notify auto-sleep timer of current weight
-    powerManager.notifyWeight(weight);
+    powerManager.notifyWeight(weight, touchSensor.isTarePending());
     lastWeightUpdate = millis();
   }
   

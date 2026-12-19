@@ -52,6 +52,7 @@ public:
     void stopTimer();
     void resetTimer();
     bool isTimerRunning() const;
+    bool isTimerIdle() const { return !timerRunning; } // Paused timers retain their time.
     float getTimerSeconds() const;
     unsigned long getElapsedTime() const; // Get current elapsed time in milliseconds
     

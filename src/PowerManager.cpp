@@ -12,12 +12,18 @@ PowerManager::PowerManager(uint8_t sleepTouchPin, Display* display)
       lastSleepTouchState(false), lastSleepTouchTime(0), touchStartTime(0),
       debounceDelay(200), sleepCountdownStart(0), sleepCountdownActive(false),
       longPressDetected(false), cancelledRecently(false), cancelTime(0),
-      timerState(TimerState::STOPPED), lastTimerControlTime(0),
+      lastTimerControlTime(0),
       _autoSleepEnabled(false), _autoSleepTime(300), _autoSleepDrift(1.0f) {
 }
 
 void PowerManager::begin() {
     rtc_gpio_deinit((gpio_num_t)sleepTouchPin);
+    Preferences prefs;
+    if (prefs.begin("timer", true)) {
+        const unsigned tenths = prefs.getUInt("startTenths", 20);
+        if (tenths >= 1 && tenths <= 10000) timerTrigger.setThreshold(tenths / 10.0f);
+        prefs.end();
+    }
     pinMode(sleepTouchPin, BUTTON_INPUT_MODE);
     if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT0) {
         if (waitingForRelease) {
@@ -214,43 +220,42 @@ void PowerManager::handleTimerControl() {
     lastTimerControlTime = currentTime;
     Serial.println("Timer control triggered");
     
-    // Unified mode timer control
-    switch (timerState) {
-        case TimerState::STOPPED:
-            // First tap - start timer
-            displayPtr->startTimer();
-            timerState = TimerState::RUNNING;
-            Serial.println("Timer started");
-            if (_relayOnCb) _relayOnCb();   // Notify StopMyBru relay ON
-            break;
-            
-        case TimerState::RUNNING:
-            // Second tap - stop/pause timer
-            displayPtr->stopTimer();
-            timerState = TimerState::PAUSED;
-            Serial.println("Timer stopped/paused");
-            if (_relayOffCb) _relayOffCb(); // Notify StopMyBru relay OFF
-            break;
-            
-        case TimerState::PAUSED:
-            // Third tap - reset timer
-            displayPtr->resetTimer();
-            timerState = TimerState::STOPPED;
-            Serial.println("Timer reset");
-            if (_relayOffCb) _relayOffCb(); // Notify StopMyBru relay OFF
-            break;
+    // Use the same timer state as tare, Bluetooth, the web UI and auto-start.
+    if (displayPtr->isTimerIdle()) {
+        displayPtr->startTimer();
+        Serial.println("Timer started");
+        if (_relayOnCb) _relayOnCb();
+    } else if (displayPtr->isTimerRunning()) {
+        displayPtr->stopTimer();
+        Serial.println("Timer stopped/paused");
+        if (_relayOffCb) _relayOffCb();
+    } else {
+        displayPtr->resetTimer();
+        Serial.println("Timer reset");
+        if (_relayOffCb) _relayOffCb();
     }
 }
 
-void PowerManager::resetTimerState() {
-    timerState = TimerState::STOPPED;
-    Serial.println("PowerManager timer state reset");
+void PowerManager::notifyWeight(float weight, bool tarePending) {
+    idle.sample(millis(), weight, _autoSleepDrift);
+
+    const bool canStart = displayPtr && displayPtr->isTimerIdle() && !tarePending &&
+                          !lastSleepTouchState && (!sleepCountdownActive || autoCountdown);
+    if (timerTrigger.sample(weight, canStart)) {
+bool PowerManager::saveTimerThreshold(unsigned tenths) {
+    if (tenths < 1 || tenths > 10000) return false;
+    Preferences prefs;
+    if (!prefs.begin("timer", false)) return false;
+    const bool saved = prefs.putUInt("startTenths", tenths) == sizeof(uint32_t);
+    prefs.end();
+    if (saved) timerTrigger.setThreshold(tenths / 10.0f);
+    return saved;
 }
 
-// ── Auto-sleep ────────────────────────────────────────────────────────────────
-
-void PowerManager::notifyWeight(float weight) {
-    idle.sample(millis(), weight, _autoSleepDrift);
+        // Weight alone must never switch on a paired StopMyBru relay.
+        displayPtr->startTimer();
+        Serial.printf("Timer auto-started at %.2f g\n", weight);
+    }
 }
 
 void PowerManager::loadAutoSleepSettings(bool defaultEnabled) {

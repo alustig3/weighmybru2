@@ -41,6 +41,7 @@ The documentation, build video guide, flashing software etc. can be found on the
 The `esp32s3-xiao` build starts weighing and advertising over Bluetooth with Wi-Fi off by default. Existing Wi-Fi and auto-sleep preferences take precedence.
 
 - **[Tactile switches](docs/xiao-wiring.svg)** — Connect normally open momentary switches from D2 (left, Tare) to GND and D3 (right, Timer / Sleep) to GND. Both inputs use internal pull-ups and read LOW when pressed. Leave 3V3 off the switches.
+- **Automatic timer** — The timer starts when the weight rises above 2 g. To time a pour, put the empty cup on the scale, tap Tare, and wait for zero. Tap Timer to pause and again to reset. Resetting with weight still on the scale waits for a new crossing above 2 g. Automatic starts do not switch on the StopMyBru relay.
 - **Wi-Fi** — After startup, hold Tare (D2 / GPIO3) for 5 seconds to toggle Wi-Fi. Holding it during boot clears credentials. With no saved network, join `WeighMyBru-AP` and open `http://192.168.4.1`. Wi-Fi and StopMyBru use the same radio. Turning on Wi-Fi lasts until sleep, reset, or another long press. If older firmware saved Wi-Fi as on, turn it off once to use this behavior.
 - **Display** — The OLED dims after 30 seconds. A 0.2 g change, a button press, or starting the brew timer restores normal contrast.
 - **Sleep** — Hold Timer (D3 / GPIO4) for 1 second to start the countdown. Tap it again to cancel. Tap once to wake. A held button must be released before a new press can wake the scale.
