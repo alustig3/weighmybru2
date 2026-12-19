@@ -10,6 +10,18 @@
 [![](https://dcbadge.limes.pink/api/server/HYp4TSEjSf)](https://discord.gg/HYp4TSEjSf)
 [![License](https://img.shields.io/badge/License-CC%20BY--NC--SA%204.0-lightgrey.svg?style=for-the-badge)](LICENSE)
 
+## What’s different in this fork
+
+This fork is based on a redesign of the WeighMyBru scale hardware. It adapts the [upstream firmware at `f1f3ab7`](https://github.com/031devstudios/weighmybru2/tree/f1f3ab78156534528a8625b7e6510d96633f7a36) to a battery-powered XIAO ESP32S3 build with tactile buttons and a rotated OLED.
+
+- **Button wiring and controls** — The tare and timer pins are swapped from upstream. Left (A, GPIO3) tares on a tap and opens Status on a double-tap. Right (B, GPIO4) controls the timer and sleep, and toggles Wi-Fi from Status. Check the [XIAO wiring diagram](docs/xiao-wiring.svg) and [button guide](#scale-buttons-by-screen) before flashing.
+- **USB setup** — Use the [USB configurator](#xiao-usb-configurator) to calibrate, change settings and plot live weight without Wi-Fi. It also works offline. A [Python console](#xiao-setup-over-usb) provides setup and diagnostics.
+- **Automatic brew timer** — The timer starts when weight rises above a configurable threshold (2 g by default). Automatic starts leave the StopMyBru relay alone.
+- **Battery operation** — The XIAO starts with Bluetooth available and Wi-Fi off by default, dims the display when idle and powers down the OLED and HX711 during [deep sleep](#xiao-esp32s3-battery-operation).
+- **Display and load cell** — The XIAO uses a 180° OLED rotation and a reversed default calibration factor. The display keeps weight digits aligned, shows battery percentage when available and switches to minutes and seconds after one minute.
+
+## About WeighMyBru
+
 This project is a smart coffee scale with a webserver hosted on the ESP32-S3.
 This scale was designed to be used in conjunction with GaggiMate, but can also be used as a standalone scale. The project is still in a beta phase and is actively being worked on. Please head over to the [Discord](https://discord.gg/HYp4TSEjSf) server for more info. This scale was inspired by [EspressiScale](https://www.espressiscale.com) but with a non-custom PCB approach. The idea is to be low-cost, easily sourcable scale.
 
