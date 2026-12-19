@@ -96,32 +96,7 @@
         </div>
 
         <!-- Installation Options -->
-        <div class="grid md:grid-cols-2 gap-8 mb-16">
-            <!-- ESP32-S3 Supermini -->
-            <div class="board-card bg-white rounded-xl shadow-lg p-8 text-center">
-                <div class="mb-6">
-                    <img src="./assets/supermini-board.jpg" alt="ESP32-S3 Supermini" 
-                         class="w-48 h-32 object-cover rounded-lg mx-auto mb-4 bg-gray-100">
-                    <h3 class="text-2xl font-bold text-gray-900 mb-2">ESP32-S3 Supermini</h3>
-                    <p class="text-gray-600 mb-6">
-                        Popular development board with 4MB flash. Most common choice for DIY builds.
-                    </p>
-                </div>
-                
-                <esp-web-install-button manifest="./releases/latest/manifest-supermini-v220.json">
-                    <button slot="activate" 
-                            class="flash-button text-white font-bold py-4 px-8 rounded-lg text-lg w-full">
-                        📥 Install Firmware
-                    </button>
-                    <span slot="unsupported" class="text-red-600 text-sm">
-                        ❌ Your browser doesn't support Web Serial. Try Chrome, Edge, or Opera.
-                    </span>
-                    <span slot="not-allowed" class="text-yellow-600 text-sm">
-                        ⚠️ Please enable Web Serial in your browser settings.
-                    </span>
-                </esp-web-install-button>
-            </div>
-
+        <div class="max-w-lg mx-auto mb-16">
             <!-- XIAO ESP32S3 -->
             <div class="board-card bg-white rounded-xl shadow-lg p-8 text-center">
                 <div class="mb-6">
@@ -159,8 +134,8 @@
                 </div>
                 <div class="text-center">
                     <div class="w-12 h-12 bg-purple-600 text-white rounded-full flex items-center justify-center text-xl font-bold mx-auto mb-4">2</div>
-                    <h4 class="font-semibold mb-2">Select Board</h4>
-                    <p class="text-sm text-gray-600">Choose your board type (Supermini or XIAO) and click install</p>
+                    <h4 class="font-semibold mb-2">Start Installation</h4>
+                    <p class="text-sm text-gray-600">Click Install Firmware for the Seeed XIAO ESP32S3</p>
                 </div>
                 <div class="text-center">
                     <div class="w-12 h-12 bg-purple-600 text-white rounded-full flex items-center justify-center text-xl font-bold mx-auto mb-4">3</div>

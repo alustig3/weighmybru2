@@ -28,8 +28,8 @@ Write-Host "📋 Copying v2.2.0 manifest files..." -ForegroundColor Yellow
 
 $SourceManifests = Join-Path $SourcePath "build-output\latest"
 if (Test-Path $SourceManifests) {
-    Copy-Item -Path "$SourceManifests\manifest-*.json" -Destination $WebsiteReleasesPath -Force
-    Copy-Item -Path "$SourceManifests\*.bin" -Destination $WebsiteReleasesPath -Force
+    Copy-Item -Path "$SourceManifests\manifest-xiao.json" -Destination $WebsiteReleasesPath -Force
+    Copy-Item -Path "$SourceManifests\weighmybru-xiao-*.bin" -Destination $WebsiteReleasesPath -Force
     Write-Host "✅ Copied manifest files and binaries" -ForegroundColor Green
 } else {
     Write-Warning "Source manifests not found at: $SourceManifests"
@@ -38,13 +38,7 @@ if (Test-Path $SourceManifests) {
 # Create versioned manifest files with unique names
 Write-Host "🆕 Creating versioned manifest files..." -ForegroundColor Yellow
 
-$SuperminiSource = Join-Path $WebsiteReleasesPath "manifest-supermini.json"
 $XiaoSource = Join-Path $WebsiteReleasesPath "manifest-xiao.json"
-
-if (Test-Path $SuperminiSource) {
-    Copy-Item $SuperminiSource -Destination (Join-Path $WebsiteReleasesPath "manifest-supermini-v220.json") -Force
-    Write-Host "✅ Created manifest-supermini-v220.json" -ForegroundColor Green
-}
 
 if (Test-Path $XiaoSource) {
     Copy-Item $XiaoSource -Destination (Join-Path $WebsiteReleasesPath "manifest-xiao-v220.json") -Force
@@ -63,7 +57,6 @@ if (Test-Path $FlashHtml) {
     $content = Get-Content $FlashHtml -Raw
     
     # Update manifest paths to use versioned files
-    $content = $content -replace 'manifest="[^"]*manifest-supermini[^"]*"', 'manifest="./releases/latest/manifest-supermini-v220.json"'
     $content = $content -replace 'manifest="[^"]*manifest-xiao[^"]*"', 'manifest="./releases/latest/manifest-xiao-v220.json"'
     
     Set-Content -Path $FlashHtml -Value $content -Encoding UTF8

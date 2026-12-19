@@ -62,9 +62,7 @@ bool Display::begin() {
     
     Serial.println("Display connected and initialized successfully");
     displayConnected = true;
-#ifdef BOARD_XIAO
     display->setRotation(2); // OLED mounted 180 degrees from the default orientation.
-#endif
     setupDisplay();
     setBrightness(128);
     

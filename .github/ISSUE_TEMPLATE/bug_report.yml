@@ -12,8 +12,8 @@ body:
     id: hardware
     attributes:
       label: Hardware
-      description: What ESP32 board are you using?
-      placeholder: ESP32-S3 SuperMini, ESP32-S3 DevKit, etc.
+      description: Describe your Seeed XIAO ESP32S3 build and connected hardware.
+      placeholder: XIAO ESP32S3, HX711, OLED, battery or USB power
     validations:
       required: true
       

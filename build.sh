@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # WeighMyBru² Build Script
-# This script builds firmware for both board variants with proper versioning
+# This script builds firmware for the Seeed XIAO ESP32S3 with proper versioning
 
 set -e
 
@@ -208,7 +208,7 @@ generate_manifest() {
           "offset": 0
         },
         {
-          "path": "weighmybru-${board_suffix}-v${VERSION}-partitions.bin", 
+          "path": "weighmybru-${board_suffix}-v${VERSION}-partitions.bin",
           "offset": 32768
         },
         {
@@ -241,7 +241,7 @@ generate_build_info() {
   "build_time": "$BUILD_TIME",
   "is_release": ${IS_RELEASE:-false},
   "built_at": "$(date -u --iso-8601=seconds)",
-  "environments": ["esp32s3-supermini", "esp32s3-xiao"]
+  "environments": ["esp32s3-xiao"]
 }
 EOF
 
@@ -264,11 +264,9 @@ show_summary() {
     echo -e "${GREEN}✅ Build completed successfully!${NC}"
     echo ""
     echo "To flash firmware:"
-    echo "  pio run -e esp32s3-supermini -t upload"
     echo "  pio run -e esp32s3-xiao -t upload" 
     echo ""
     echo "To upload filesystem:"
-    echo "  pio run -e esp32s3-supermini -t uploadfs"
     echo "  pio run -e esp32s3-xiao -t uploadfs"
 }
 
@@ -279,11 +277,6 @@ main() {
     setup_version
     setup_build_flags
     clean_build
-    
-    # Build both environments
-    build_environment "esp32s3-supermini" "supermini"
-    copy_binaries "esp32s3-supermini" "supermini"
-    generate_manifest "supermini" "WeighMyBru² - ESP32-S3 Supermini"
     
     build_environment "esp32s3-xiao" "xiao"
     copy_binaries "esp32s3-xiao" "xiao"

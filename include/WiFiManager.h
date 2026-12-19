@@ -5,10 +5,6 @@
 #include <Preferences.h>
 #include <ESPmDNS.h>
 
-// Configuration for SuperMini antenna fix
-// Set to true to enable maximum power mode for boards with poor antenna design
-#define ENABLE_SUPERMINI_ANTENNA_FIX true
-
 void saveWiFiCredentials(const char* ssid, const char* password);
 void clearWiFiCredentials(); // Clear stored WiFi credentials
 bool loadWiFiCredentialsFromEEPROM(); // Load and cache WiFi credentials from EEPROM

@@ -2,7 +2,7 @@
 setlocal enabledelayedexpansion
 
 rem WeighMyBru² Build Script for Windows
-rem This script builds firmware for both board variants with proper versioning
+rem This script builds firmware for the Seeed XIAO ESP32S3 with proper versioning
 
 set "VERSION="
 set "BUILD_NUMBER="
@@ -147,18 +147,6 @@ if errorlevel 1 (
     exit /b 1
 )
 
-rem Build ESP32-S3 Supermini
-echo [STEP] Building esp32s3-supermini...
-python -m platformio run -e esp32s3-supermini
-if errorlevel 1 (
-    echo [ERROR] Failed to build esp32s3-supermini
-    exit /b 1
-)
-
-echo [STEP] Building filesystem for esp32s3-supermini...
-python -m platformio run -e esp32s3-supermini -t buildfs
-echo [SUCCESS] Build complete for esp32s3-supermini
-
 rem Build XIAO ESP32S3
 echo [STEP] Building esp32s3-xiao...
 python -m platformio run -e esp32s3-xiao
@@ -173,23 +161,6 @@ echo [SUCCESS] Build complete for esp32s3-xiao
 
 rem Create output directory
 if not exist "%OUTPUT_DIR%" mkdir "%OUTPUT_DIR%"
-
-rem Copy binaries for Supermini
-echo [STEP] Copying binaries for supermini...
-if exist ".pio\build\esp32s3-supermini\firmware.bin" (
-    copy ".pio\build\esp32s3-supermini\firmware.bin" "%OUTPUT_DIR%\weighmybru-supermini-v%VERSION%.bin" >nul
-    echo [SUCCESS] Copied firmware binary
-)
-if exist ".pio\build\esp32s3-supermini\littlefs.bin" (
-    copy ".pio\build\esp32s3-supermini\littlefs.bin" "%OUTPUT_DIR%\weighmybru-supermini-v%VERSION%-littlefs.bin" >nul
-    echo [SUCCESS] Copied filesystem binary
-)
-if exist ".pio\build\esp32s3-supermini\bootloader.bin" (
-    copy ".pio\build\esp32s3-supermini\bootloader.bin" "%OUTPUT_DIR%\weighmybru-supermini-v%VERSION%-bootloader.bin" >nul
-)
-if exist ".pio\build\esp32s3-supermini\partitions.bin" (
-    copy ".pio\build\esp32s3-supermini\partitions.bin" "%OUTPUT_DIR%\weighmybru-supermini-v%VERSION%-partitions.bin" >nul
-)
 
 rem Copy binaries for XIAO
 echo [STEP] Copying binaries for xiao...
@@ -209,26 +180,6 @@ if exist ".pio\build\esp32s3-xiao\partitions.bin" (
 )
 
 rem Generate ESP32 Web Tools manifests
-echo [STEP] Generating ESP32 Web Tools manifest for supermini...
-echo {> "%OUTPUT_DIR%\manifest-supermini.json"
-echo   "name": "WeighMyBru² - ESP32-S3 Supermini",>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo   "version": "%VERSION%",>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo   "home_assistant_domain": "weighmybru",>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo   "new_install_prompt_erase": true,>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo   "funding_url": "https://github.com/031devstudios/weighmybru2",>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo   "builds": [>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo     {>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo       "chipFamily": "ESP32-S3",>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo       "parts": [>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo         {"path": "weighmybru-supermini-v%VERSION%-bootloader.bin", "offset": 0},>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo         {"path": "weighmybru-supermini-v%VERSION%-partitions.bin", "offset": 32768},>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo         {"path": "weighmybru-supermini-v%VERSION%.bin", "offset": 65536},>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo         {"path": "weighmybru-supermini-v%VERSION%-littlefs.bin", "offset": 2686976}>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo       ]>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo     }>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo   ]>> "%OUTPUT_DIR%\manifest-supermini.json"
-echo }>> "%OUTPUT_DIR%\manifest-supermini.json"
-
 echo [STEP] Generating ESP32 Web Tools manifest for xiao...
 echo {> "%OUTPUT_DIR%\manifest-xiao.json"
 echo   "name": "WeighMyBru² - XIAO ESP32S3",>> "%OUTPUT_DIR%\manifest-xiao.json"
@@ -241,7 +192,7 @@ echo     {>> "%OUTPUT_DIR%\manifest-xiao.json"
 echo       "chipFamily": "ESP32-S3",>> "%OUTPUT_DIR%\manifest-xiao.json"
 echo       "parts": [>> "%OUTPUT_DIR%\manifest-xiao.json"
 echo         {"path": "weighmybru-xiao-v%VERSION%-bootloader.bin", "offset": 0},>> "%OUTPUT_DIR%\manifest-xiao.json"
-echo         {"path": "weighmybru-xiao-v%VERSION%-partitions.bin", "offset": 32768},>> "%OUTPUT_DIR%\manifest-xiao.json"
+echo         {"path": "weighmybru-xiao-v%VERSION%-partitions.bin","offset": 32768},>> "%OUTPUT_DIR%\manifest-xiao.json"
 echo         {"path": "weighmybru-xiao-v%VERSION%.bin", "offset": 65536},>> "%OUTPUT_DIR%\manifest-xiao.json"
 echo         {"path": "weighmybru-xiao-v%VERSION%-littlefs.bin", "offset": 2686976}>> "%OUTPUT_DIR%\manifest-xiao.json"
 echo       ]>> "%OUTPUT_DIR%\manifest-xiao.json"
@@ -259,7 +210,7 @@ echo   "commit_hash": "%COMMIT_HASH%",>> "%OUTPUT_DIR%\build-info.json"
 echo   "build_date": "%BUILD_DATE%",>> "%OUTPUT_DIR%\build-info.json"
 echo   "build_time": "%BUILD_TIME%",>> "%OUTPUT_DIR%\build-info.json"
 echo   "is_release": %IS_RELEASE%,>> "%OUTPUT_DIR%\build-info.json"
-echo   "environments": ["esp32s3-supermini", "esp32s3-xiao"]>> "%OUTPUT_DIR%\build-info.json"
+echo   "environments": ["esp32s3-xiao"]>> "%OUTPUT_DIR%\build-info.json"
 echo }>> "%OUTPUT_DIR%\build-info.json"
 
 echo.
@@ -275,11 +226,9 @@ echo.
 echo [SUCCESS] Build completed successfully!
 echo.
 echo To flash firmware:
-echo   python -m platformio run -e esp32s3-supermini -t upload
 echo   python -m platformio run -e esp32s3-xiao -t upload
 echo.
 echo To upload filesystem:
-echo   python -m platformio run -e esp32s3-supermini -t uploadfs
 echo   python -m platformio run -e esp32s3-xiao -t uploadfs
 
 endlocal

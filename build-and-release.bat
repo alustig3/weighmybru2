@@ -48,14 +48,14 @@ rem Step 4: Copy manifest and firmware files
 echo [STEP 4] Copying release files to website...
 
 rem Copy manifest files to latest
-copy "%BUILD_OUTPUT_DIR%\latest\manifest-supermini.json" "%LATEST_DIR%\" >nul
 copy "%BUILD_OUTPUT_DIR%\latest\manifest-xiao.json" "%LATEST_DIR%\" >nul
 
 rem Copy firmware binaries to latest
-copy "%BUILD_OUTPUT_DIR%\latest\*.bin" "%LATEST_DIR%\" >nul
+copy "%BUILD_OUTPUT_DIR%\latest\weighmybru-xiao-*.bin" "%LATEST_DIR%\" >nul
 
 rem Copy all files to version-specific directory
-copy "%LATEST_DIR%\*" "%VERSION_DIR%\" >nul
+copy "%LATEST_DIR%\manifest-xiao.json" "%VERSION_DIR%\" >nul
+copy "%LATEST_DIR%\weighmybru-xiao-*.bin" "%VERSION_DIR%\" >nul
 
 echo [INFO] Files copied to:
 echo   - %LATEST_DIR%
@@ -74,7 +74,6 @@ echo   "releases": [>> "%WEBSITE_RELEASES_DIR%\index.json"
 echo     {>> "%WEBSITE_RELEASES_DIR%\index.json"
 echo       "version": "%CURRENT_VERSION%",>> "%WEBSITE_RELEASES_DIR%\index.json"
 echo       "date": "%RELEASE_DATE%",>> "%WEBSITE_RELEASES_DIR%\index.json"
-echo       "supermini_manifest": "./v%CURRENT_VERSION%/manifest-supermini.json",>> "%WEBSITE_RELEASES_DIR%\index.json"
 echo       "xiao_manifest": "./v%CURRENT_VERSION%/manifest-xiao.json">> "%WEBSITE_RELEASES_DIR%\index.json"
 echo     }>> "%WEBSITE_RELEASES_DIR%\index.json"
 echo   ]>> "%WEBSITE_RELEASES_DIR%\index.json"
@@ -89,8 +88,8 @@ echo Version: %CURRENT_VERSION%
 echo Release Date: %RELEASE_DATE%
 echo.
 echo Website files updated:
-echo   ✓ %LATEST_DIR%\manifest-*.json
-echo   ✓ %LATEST_DIR%\*.bin  
+echo   ✓ %LATEST_DIR%\manifest-xiao.json
+echo   ✓ %LATEST_DIR%\weighmybru-xiao-*.bin
 echo   ✓ %VERSION_DIR%\*
 echo   ✓ %WEBSITE_RELEASES_DIR%\index.json
 echo.

@@ -19,9 +19,7 @@ your-website/
 ├── releases/                  # Release files directory
 │   ├── index.json            # Release index file
 │   ├── latest/               # Latest release files (symlink or copy)
-│   │   ├── manifest-supermini.json
 │   │   ├── manifest-xiao.json
-│   │   ├── firmware-supermini.bin
 │   │   ├── firmware-xiao.bin
 │   │   ├── bootloader.bin
 │   │   ├── partitions.bin
@@ -30,7 +28,6 @@ your-website/
 │       └── (same files as latest/)
 └── assets/                   # Website assets
     ├── logo.png
-    ├── supermini-board.jpg
     └── xiao-board.jpg
 ```
 
@@ -101,7 +98,7 @@ This will create:
 
 2. **Test the installation page**:
    - Visit `https://yourwebsite.com/flash.html`
-   - Verify both board options are visible
+   - Verify the XIAO installer is visible
    - Check that manifest files load correctly
 
 3. **Verify HTTPS**: ESP32 Web Tools requires HTTPS to work properly
@@ -153,7 +150,7 @@ Set up a cron job to run the sync script daily:
 ### 2. ESP32 Web Tools Test
 1. Connect an ESP32 board to your computer
 2. Visit your flash page
-3. Click "Install Firmware" for your board type
+3. Click "Install Firmware" for the XIAO ESP32S3
 4. Follow the browser prompts
 5. Verify successful installation
 

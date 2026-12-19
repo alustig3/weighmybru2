@@ -70,13 +70,13 @@
 			"problemMatcher": []
 		},
 		{
-			"label": "Build for ESP32-S3",
+			"label": "Build for XIAO ESP32S3",
 			"type": "shell",
 			"command": "pio",
 			"args": [
 				"run",
 				"--environment",
-				"esp32-s3-devkitc-1"
+				"esp32s3-xiao"
 			],
 			"group": "build",
 			"isBackground": false,
@@ -85,7 +85,7 @@
 			]
 		},
 		{
-			"label": "Upload to ESP32-S3",
+			"label": "Upload to XIAO ESP32S3",
 			"type": "shell",
 			"command": "pio",
 			"args": [
@@ -93,22 +93,7 @@
 				"--target",
 				"upload",
 				"--environment",
-				"esp32-s3-devkitc-1"
-			],
-			"group": "build",
-			"isBackground": false,
-			"problemMatcher": [
-				"$platformio"
-			]
-		},
-		{
-			"label": "Build Antenna Fix",
-			"type": "shell",
-			"command": "pio",
-			"args": [
-				"run",
-				"--environment",
-				"esp32-s3-devkitc-1"
+				"esp32s3-xiao"
 			],
 			"group": "build",
 			"isBackground": false,

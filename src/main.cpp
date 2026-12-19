@@ -23,11 +23,7 @@ uint8_t sdaPin = I2C_SDA_PIN;         // I2C Data pin for display
 uint8_t sclPin = I2C_SCL_PIN;         // I2C Clock pin for display
 // This XIAO's load cell produces decreasing counts as weight is added.
 // A saved calibration from a known mass still takes precedence.
-#ifdef BOARD_TYPE_XIAO
 float calibrationFactor = -4195.712891f;
-#else
-float calibrationFactor = 4195.712891f;
-#endif
 Scale scale(dataPin, clockPin, calibrationFactor);
 FlowRate flowRate;
 BluetoothScale bluetoothScale;
@@ -50,7 +46,7 @@ static void checkBattery() {
 }
 
 void setup() {
-#if defined(BOARD_TYPE_XIAO) && ARDUINO_USB_MODE
+#if ARDUINO_USB_MODE
   Serial.setTxBufferSize(1024);
 #endif
   Serial.begin(115200);
@@ -113,9 +109,7 @@ void setup() {
   // A bare XIAO has no wake button. Keep its USB console reachable on the
   // bench. Explicit auto-sleep preferences always take precedence.
   bool defaultAutoSleep = false;
-#ifdef BOARD_TYPE_XIAO
   defaultAutoSleep = scale.isHX711Connected() || oledDisplay.isConnected() || batteryMonitor.hasDivider();
-#endif
   powerManager.loadAutoSleepSettings(defaultAutoSleep);
   setupWiFi([]() {
     smbComms.begin();
@@ -138,7 +132,6 @@ void setup() {
                 millis(), WiFi.getMode(), getCpuFrequencyMhz());
 }
 
-#ifdef BOARD_TYPE_XIAO
 // The configurator renews this short lease with its periodic status read.
 // A closed tab or unplugged cable stops streaming without a stop command.
 static bool streaming = false;
@@ -345,15 +338,10 @@ static void pollSetupConsole() {
     }
   }
 }
-#endif
 
 void loop() {
-#ifdef BOARD_TYPE_XIAO
   pollSetupConsole();
   const bool liveUSB = streaming;
-#else
-  const bool liveUSB = false;
-#endif
   serviceWebTare(oledDisplay);
   static unsigned long lastWeightUpdate = 0;
   static unsigned long lastDisplayUpdate = 0;
@@ -363,9 +351,7 @@ void loop() {
   const bool updateDue = millis() - lastWeightUpdate >= 50;
   if (liveUSB || updateDue) {
     const float sample = scale.getWeight();
-#ifdef BOARD_TYPE_XIAO
     if (liveUSB) streamWeight(sample);
-#endif
   }
   if (updateDue) {
     const float weight = scale.getCurrentWeight();

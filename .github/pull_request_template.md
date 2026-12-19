@@ -24,9 +24,7 @@ Please delete options that are not relevant.
 - [ ] I have tested with different coffee scale configurations
 
 ## Hardware Tested On
-- [ ] ESP32-S3 SuperMini
-- [ ] ESP32-S3 DevKit
-- [ ] Other ESP32 variant (please specify): ___________
+- [ ] Seeed XIAO ESP32S3
 
 ## Screenshots (if applicable)
 Add screenshots of web interface changes or OLED display updates.

@@ -170,13 +170,8 @@ void PowerManager::sleepUntilButtonChange() {
     const auto pin = (gpio_num_t)sleepTouchPin;
     waitingForRelease = isSleepTouchPressed();
     // Keep the button biased to its idle level while the digital GPIO is off.
-    if (BUTTON_PRESSED_LEVEL == LOW) {
-        ESP_ERROR_CHECK(rtc_gpio_pulldown_dis(pin));
-        ESP_ERROR_CHECK(rtc_gpio_pullup_en(pin));
-    } else {
-        ESP_ERROR_CHECK(rtc_gpio_pullup_dis(pin));
-        ESP_ERROR_CHECK(rtc_gpio_pulldown_en(pin));
-    }
+    ESP_ERROR_CHECK(rtc_gpio_pulldown_dis(pin));
+    ESP_ERROR_CHECK(rtc_gpio_pullup_en(pin));
     const int wakeLevel = waitingForRelease ? !BUTTON_PRESSED_LEVEL : BUTTON_PRESSED_LEVEL;
     ESP_ERROR_CHECK(esp_sleep_enable_ext0_wakeup(pin, wakeLevel));
     Serial.printf("Deep sleep: GPIO%d wake on %s\n", sleepTouchPin,

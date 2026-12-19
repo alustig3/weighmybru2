@@ -31,13 +31,7 @@
 #define WEIGHMYBRU_BUILD_DATE __DATE__
 #define WEIGHMYBRU_BUILD_TIME __TIME__
 
-// Board identification
-#ifdef BOARD_SUPERMINI
-  #define WEIGHMYBRU_BOARD_NAME "ESP32-S3 Supermini"
-#elif defined(BOARD_XIAO)
-  #define WEIGHMYBRU_BOARD_NAME "XIAO ESP32S3"
-#else
-  #define WEIGHMYBRU_BOARD_NAME "Unknown ESP32"
-#endif
+#include "BoardConfig.h"
+#define WEIGHMYBRU_BOARD_NAME BOARD_NAME
 
 #endif // VERSION_H

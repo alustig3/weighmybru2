@@ -20,19 +20,19 @@ NC='\033[0m' # No Color
 
 # Logging functions
 log_info() {
-    echo -e "${BLUE}[INFO]${NC} $1"
+    echo -e "${BLUE}[INFO]${NC} $1" >&2
 }
 
 log_success() {
-    echo -e "${GREEN}[SUCCESS]${NC} $1"
+    echo -e "${GREEN}[SUCCESS]${NC} $1" >&2
 }
 
 log_warning() {
-    echo -e "${YELLOW}[WARNING]${NC} $1"
+    echo -e "${YELLOW}[WARNING]${NC} $1" >&2
 }
 
 log_error() {
-    echo -e "${RED}[ERROR]${NC} $1"
+    echo -e "${RED}[ERROR]${NC} $1" >&2
 }
 
 # Function to check if required tools are installed
@@ -93,9 +93,9 @@ download_release_assets() {
     local release_dir="$WEBSITE_RELEASES_DIR/$tag_name"
     mkdir -p "$release_dir"
     
-    # Download each asset
+    # Keep XIAO packages and the shared files used by older XIAO manifests.
     local download_urls
-    download_urls=$(echo "$release_info" | jq -r '.assets[].browser_download_url')
+    download_urls=$(echo "$release_info" | jq -r '.assets[] | select(.name | test("^(manifest-xiao[.]json|weighmybru-xiao-.*[.](bin|zip)|firmware-xiao[.]bin|bootloader[.]bin|partitions[.]bin|spiffs[.]bin)$")) | .browser_download_url')
     
     if [ -z "$download_urls" ]; then
         log_error "No assets found in release"
@@ -135,22 +135,19 @@ organize_release_files() {
         fi
     done
     
-    # Verify required files exist
-    local required_files=(
-        "manifest-supermini.json"
-        "manifest-xiao.json"
-        "firmware-supermini.bin"
-        "firmware-xiao.bin"
-        "bootloader.bin"
-        "partitions.bin"
-        "spiffs.bin"
-    )
-    
-    for file in "${required_files[@]}"; do
+    # The XIAO manifest lists either versioned or legacy binary names.
+    local manifest="$release_dir/manifest-xiao.json"
+    if [ ! -f "$manifest" ]; then
+        log_error "Missing XIAO manifest"
+        exit 1
+    fi
+    local file
+    while IFS= read -r file; do
         if [ ! -f "$release_dir/$file" ]; then
-            log_warning "Required file $file not found in release"
+            log_error "Missing XIAO binary: $file"
+            exit 1
         fi
-    done
+    done < <(jq -r '.builds[].parts[].path' "$manifest")
 }
 
 # Function to update latest symlink

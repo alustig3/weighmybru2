@@ -5,19 +5,11 @@
 #include <EEPROM.h>
 #include "BoardConfig.h"
 
-// ESP-IDF includes for advanced WiFi power management (SuperMini antenna fix)
-#ifdef ESP_IDF_VERSION_MAJOR
-    #include "esp_wifi.h"
-    #include "esp_err.h"
-#endif
+#include "esp_wifi.h"
 
-// On the XIAO, a long tare press enables WiFi for this session. Preserve
+// The Status screen enables WiFi for this session. Preserve
 // existing installations with an explicit boot preference until switched off.
-#ifdef BOARD_TYPE_XIAO
 static constexpr bool WIFI_DEFAULT_ON = false;
-#else
-static constexpr bool WIFI_DEFAULT_ON = true;
-#endif
 
 static void (*startServices)() = nullptr;
 static void (*stopServices)() = nullptr;
@@ -252,23 +244,7 @@ void setupWiFi(void (*onStarted)(), void (*onStopping)()) {
 static void configureTransmitPower(wifi_mode_t mode) {
     // Apply after the interface starts. The driver reports quarter-dBm units.
     const bool ap = mode == WIFI_AP;
-#ifdef BOARD_TYPE_XIAO
     const wifi_power_t limit = WIFI_POWER_19_5dBm;
-#else
-    // Preserve the SuperMini's existing beacon interval and power limits.
-    if (ap) {
-        wifi_config_t config;
-        if (esp_wifi_get_config(WIFI_IF_AP, &config) == ESP_OK && config.ap.beacon_interval != 200) {
-            config.ap.beacon_interval = 200;
-            if (esp_wifi_set_config(WIFI_IF_AP, &config) != ESP_OK) {
-                Serial.println("Failed to set AP beacon interval");
-            }
-        }
-    } else if (!ENABLE_SUPERMINI_ANTENNA_FIX) {
-        return;
-    }
-    const wifi_power_t limit = ap ? WIFI_POWER_15dBm : static_cast<wifi_power_t>(40);
-#endif
     int8_t power = 0;
     if (esp_wifi_set_max_tx_power(limit) == ESP_OK && esp_wifi_get_max_tx_power(&power) == ESP_OK) {
         Serial.printf("%s TX power limit: %.2f dBm\n", ap ? "AP" : "STA", power / 4.0f);
@@ -838,12 +814,8 @@ void resetWiFiEnabledState() {
 
 void enableWiFi() {
     if (WiFi.getMode() != WIFI_OFF) return;
-#ifdef BOARD_TYPE_XIAO
     wifiEnabled = true;
     wifiEnabledCached = true;
-#else
-    saveWiFiEnabledState(true);
-#endif
     startWiFi();
 }
 

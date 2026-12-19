@@ -11,7 +11,7 @@ For the best experience, use the **PowerShell version** which includes interacti
 ```
 
 This single command will:
-1. ✅ Build firmware for both board variants
+1. ✅ Build firmware for the Seeed XIAO ESP32S3
 2. ✅ Extract version from `Version.h`
 3. ✅ Copy files to website releases directory
 4. ✅ Update release index
@@ -85,9 +85,7 @@ After running the enhanced build script:
 ```
 build-output/
 ├── latest/
-│   ├── manifest-supermini.json     # ESP32 Web Tools manifests
 │   ├── manifest-xiao.json
-│   ├── firmware-supermini.bin      # Firmware binaries
 │   ├── firmware-xiao.bin
 │   ├── bootloader.bin              # ESP32 system files
 │   ├── partitions.bin
@@ -97,11 +95,9 @@ website/
 └── releases/
     ├── index.json                  # Release index (for APIs)
     ├── latest/                     # Always points to newest
-    │   ├── manifest-supermini.json
     │   ├── manifest-xiao.json
     │   └── *.bin
     └── v2.2.0/                     # Version-specific directory
-        ├── manifest-supermini.json
         ├── manifest-xiao.json  
         └── *.bin
 ```

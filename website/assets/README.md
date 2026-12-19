@@ -7,7 +7,6 @@ This directory contains images and other assets for the WeighMyBru² website.
 Please add these image files to this directory:
 
 ### Board Images
-- `supermini-board.jpg` - Photo of ESP32-S3 Supermini board (recommended: 400x300px)
 - `xiao-board.jpg` - Photo of XIAO ESP32S3 board (recommended: 400x300px)
 
 ### Branding
@@ -33,11 +32,9 @@ Before uploading to your website, consider optimizing images:
 
 ```bash
 # Using imagemagick to optimize
-convert supermini-board.jpg -quality 85 -resize 400x300 supermini-board.jpg
 convert xiao-board.jpg -quality 85 -resize 400x300 xiao-board.jpg
 
 # Using webp for better compression (optional)
-cwebp -q 85 supermini-board.jpg -o supermini-board.webp
 cwebp -q 85 xiao-board.jpg -o xiao-board.webp
 ```
 

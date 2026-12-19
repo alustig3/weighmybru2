@@ -10,10 +10,6 @@ jobs:
   test-build:
     runs-on: ubuntu-latest
     
-    strategy:
-      matrix:
-        environment: [esp32s3-supermini, esp32s3-xiao]
-        
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
@@ -55,20 +51,20 @@ jobs:
           -DWEIGHMYBRU_BUILD_DATE=\\\"${{ steps.build_info.outputs.BUILD_DATE }}\\\" \
           -DWEIGHMYBRU_BUILD_TIME=\\\"${{ steps.build_info.outputs.BUILD_TIME }}\\\""
         
-        echo "Building ${{ matrix.environment }} with flags: $PLATFORMIO_BUILD_FLAGS"
+        echo "Building esp32s3-xiao with flags: $PLATFORMIO_BUILD_FLAGS"
         
         # Test build only
-        pio run -e ${{ matrix.environment }}
+        pio run -e esp32s3-xiao
         
         # Check binary size
-        ls -la .pio/build/${{ matrix.environment }}/firmware.bin
+        ls -la .pio/build/esp32s3-xiao/firmware.bin
         
     - name: Build check summary
       run: |
-        echo "✅ ${{ matrix.environment }} build successful"
+        echo "✅ esp32s3-xiao build successful"
         
         # Get firmware size
-        FIRMWARE_SIZE=$(stat -c%s ".pio/build/${{ matrix.environment }}/firmware.bin")
+        FIRMWARE_SIZE=$(stat -c%s ".pio/build/esp32s3-xiao/firmware.bin")
         FIRMWARE_SIZE_KB=$((FIRMWARE_SIZE / 1024))
         
         echo "📦 Firmware size: ${FIRMWARE_SIZE_KB}KB"

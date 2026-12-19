@@ -12,7 +12,7 @@
 
 ## What’s different in this fork
 
-This fork is based on a redesign of the WeighMyBru scale hardware. It adapts the [upstream firmware at `f1f3ab7`](https://github.com/031devstudios/weighmybru2/tree/f1f3ab78156534528a8625b7e6510d96633f7a36) to a battery-powered XIAO ESP32S3 build with tactile buttons and a rotated OLED.
+This fork supports only the Seeed XIAO ESP32S3. It is based on a redesign of the WeighMyBru scale hardware. It adapts the [upstream firmware at `f1f3ab7`](https://github.com/031devstudios/weighmybru2/tree/f1f3ab78156534528a8625b7e6510d96633f7a36) to a battery-powered XIAO ESP32S3 build with tactile buttons and a rotated OLED.
 
 - **Button wiring and controls** — The tare and timer pins are swapped from upstream. Left (A, GPIO3) tares on a tap and opens Status on a double-tap. Right (B, GPIO4) controls the timer and sleep, and toggles Wi-Fi from Status. Check the [XIAO wiring diagram](docs/xiao-wiring.svg) and [button guide](#scale-buttons-by-screen) before flashing.
 - **USB setup** — Use the [USB configurator](#xiao-usb-configurator) to calibrate, change settings and plot live weight without Wi-Fi. It also works offline. A [Python console](#xiao-setup-over-usb) provides setup and diagnostics.
@@ -49,7 +49,7 @@ The documentation, build video guide, flashing software etc. can be found on the
 
 ## Scale buttons by screen
 
-**A** is the left button (Tare, GPIO3). **B** is the right button (Timer / Sleep, GPIO4). Both the XIAO and SuperMini use these controls. If a gesture appears in both columns, use either button.
+**A** is the left button (Tare, GPIO3). **B** is the right button (Timer / Sleep, GPIO4). If a gesture appears in both columns, use either button.
 
 | Screen or state | Left (A) | Right (B) | Action |
 | --- | --- | --- | --- |
@@ -124,10 +124,10 @@ GaggiMate now fully supports WeighMyBru scale.
 
 ## Installation
 
-Installation instructions are currently under development, for now follow the [link](https://031devstudios.github.io/weighmybru-docs/#/installation/flashing) for step-by-step installation instructions. Additionally, a video is available on [YouTube](https://www.youtube.com/watch?v=O5SP40Liuq0)
+Connect the Seeed XIAO ESP32S3 over USB and run these PlatformIO commands from the project root.
 
-```
-  this project requires VSCode with PlatformIO extension installed
+```bash
+pio run -t upload
 ```
 
 ### Important: Filesystem Upload Required
@@ -137,10 +137,6 @@ After uploading the firmware, you **must also upload the filesystem** for the we
 ```bash
 # Upload filesystem (required for web interface)
 pio run -t uploadfs
-
-# Or use the specific environment for your board
-pio run -e esp32s3-supermini -t uploadfs  # For ESP32-S3 Supermini
-pio run -e esp32s3-xiao -t uploadfs       # For XIAO ESP32S3
 ```
 
 **Without the filesystem upload:**
@@ -148,34 +144,14 @@ pio run -e esp32s3-xiao -t uploadfs       # For XIAO ESP32S3
 - The web interface will be unavailable
 - You'll see a clear message explaining how to fix this issue
 
-### 🌐 Web-Based Installation (Recommended)
-
-For beginners, we now support **ESP32 Web Tools** for easy browser-based installation:
-
-1. **Visit [weighmybru.com](https://weighmybru.com)** 
-2. **Connect your ESP32 board** via USB
-3. **Click "Install Firmware"** and select your board:
-   - ESP32-S3 Supermini
-   - XIAO ESP32S3
-4. **Follow the prompts** - no software installation required!
-
-**Benefits:**
-- ✅ No need to install VS Code or PlatformIO
-- ✅ Automatic latest firmware version
-- ✅ Complete installation (firmware + filesystem)
-- ✅ Works on any modern browser (Chrome, Edge, Opera)
-- ✅ Version checking and device information
-
-For advanced users or development, continue with the PlatformIO instructions below.
-
 ## Bill Of Materials (BOM)
 
 | Qty |           Item                      | Amazon Link | Aliexpress Link |
 | --- | ----------------------------------- | -----------------------| --------------- |
 |  1  | 500g Mini Loadcell (I-shaped)       | https://a.co/d/6kvxZ0H | https://www.aliexpress.us/item/3256810229632696.html |
 |  1  | HX711                               | https://a.co/d/3KiYRkA | https://www.aliexpress.us/item/3256806665065792.html |
-|  1  | ESP32-S3-Supermini Board            | https://a.co/d/6289vbS | https://www.aliexpress.us/item/3256806649605779.html |
-|  2  | Capacitive Touch Pads               | https://a.co/d/014di6l | https://www.aliexpress.us/item/3256806118244119.html |
+|  1  | Seeed XIAO ESP32S3                  | | |
+|  2  | Normally open momentary switches    | | |
 |  1  | 0.91" SSD1306 OLED Display          | https://a.co/d/9UClWku | https://www.aliexpress.us/item/3256807486098308.html |
 |  1  | 800mAh Li-ion Battery               | https://a.co/d/gbr1Yft | https://www.aliexpress.us/item/3256809665395688.html |
 |  1  | JST-PH 2.0 Male Connector           | https://a.co/d/3BZGuHW | https://www.aliexpress.us/item/3256808498055527.html |
@@ -196,7 +172,7 @@ For advanced users or development, continue with the PlatformIO instructions bel
 | --- | ----------------------------------|  
 |  1  | Bottom*                           |  
 |  1  | Top                               |
-|  1  | ESP32 Clamp                       |
+|  1  | XIAO Clamp                        |
 |  1  | Screen Clamp                      |
 |  4  | M2 Washers (Used for HX711)       |
 

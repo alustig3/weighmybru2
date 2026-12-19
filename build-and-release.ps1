@@ -68,14 +68,13 @@ Write-Host "[STEP 4] Copying release files to website..." -ForegroundColor Yello
 $buildLatestDir = Join-Path $BuildOutputDir "latest"
 
 # Copy manifest files to latest
-Copy-Item -Path (Join-Path $buildLatestDir "manifest-supermini.json") -Destination $LatestDir -Force
 Copy-Item -Path (Join-Path $buildLatestDir "manifest-xiao.json") -Destination $LatestDir -Force
 
 # Copy firmware binaries to latest
-Get-ChildItem -Path $buildLatestDir -Filter "*.bin" | Copy-Item -Destination $LatestDir -Force
+Get-ChildItem -Path $buildLatestDir -Filter "weighmybru-xiao-*.bin" | Copy-Item -Destination $LatestDir -Force
 
 # Copy all files to version-specific directory
-Get-ChildItem -Path $LatestDir | Copy-Item -Destination $versionDir -Force
+Get-ChildItem -Path (Join-Path $LatestDir "*") -Include "manifest-xiao.json", "weighmybru-xiao-*.bin" | Copy-Item -Destination $versionDir -Force
 
 Write-Host "[INFO] Files copied to:" -ForegroundColor Green
 Write-Host "  - $LatestDir"
@@ -93,7 +92,6 @@ $indexData = @{
         @{
             version = $currentVersion
             date = $releaseDate
-            supermini_manifest = "./v$currentVersion/manifest-supermini.json"
             xiao_manifest = "./v$currentVersion/manifest-xiao.json"
         }
     )
@@ -111,8 +109,8 @@ Write-Host "Version: $currentVersion"
 Write-Host "Release Date: $releaseDate"
 Write-Host ""
 Write-Host "Website files updated:" -ForegroundColor Green
-Write-Host "  ✓ $LatestDir\manifest-*.json"
-Write-Host "  ✓ $LatestDir\*.bin"  
+Write-Host "  ✓ $LatestDir\manifest-xiao.json"
+Write-Host "  ✓ $LatestDir\weighmybru-xiao-*.bin"
 Write-Host "  ✓ $versionDir\*"
 Write-Host "  ✓ $indexPath"
 Write-Host ""

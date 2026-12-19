@@ -192,15 +192,13 @@ void BluetoothScale::initializeBLE() {
     }
     
     advertising->addServiceUUID(SERVICE_UUID);
-#ifdef BOARD_XIAO
     // 100–150 ms instead of NimBLE's 30–60 ms. The connected link and
     // weight notification rate are independent of discovery advertising.
     advertising->setMinInterval(160);
     advertising->setMaxInterval(240);
-#endif
     
     // Set proper connection interval preferences to avoid packet rejection
-    // and ensure reliable discovery on all ESP32-S3 variants
+    // and ensure reliable discovery on the XIAO
     advertising->setMinPreferred(0x06);  // 7.5 ms minimum interval
     advertising->setMaxPreferred(0x12);  // 22.5 ms maximum interval
     
